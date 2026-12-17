@@ -1,0 +1,11 @@
+// Cloudflare Workers settings. The site is static, so there is no Worker script: Workers serves the Astro build as
+// static assets, with Astro's 404 page for unknown paths.
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "starstreak-net",
+    "compatibility_date": "2026-12-13",
+    "assets": {
+        "directory": "./dist",
+        "not_found_handling": "404-page",
+    },
+}
