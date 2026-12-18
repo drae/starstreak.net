@@ -13,7 +13,7 @@ def rep(a, b, n=1):
 rep("const SPLASH = '/_blob/f6167e1b7ce19d556856fc9faed2702a';", "const SPLASH = '/splash.jpg';")
 rep("    const T = window.THREE;\n", "    const T = THREE;\n")
 rep("class Component extends DCLogic {\n  constructor(props) {\n    super(props);\n    this.state = { look: lookFor(new Date()), mode: 'auto', menuOpen: false };",
-    "export class Seasons {\n  /** @param {{ mode?: string, startIn?: boolean, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void }} [options] */\n  constructor({ mode = 'auto', startIn = false, onState, onReady } = {}) {\n    this.state = { look: lookFor(new Date()), mode };\n    this.startIn = startIn;\n    this.fit = true;\n    this.onState = onState;\n    this.onReady = onReady;")
+    "export class Seasons {\n  /** @param {{ mode?: string, startIn?: boolean, quality?: number, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void, onSlow?: (quality: number) => void }} [options] */\n  constructor({ mode = 'auto', startIn = false, quality = 2, onState, onReady, onSlow } = {}) {\n    this.state = { look: lookFor(new Date()), mode };\n    this.startIn = startIn;\n    this.fit = true;\n    this.quality = quality;\n    this.onSlow = onSlow;\n    this.onState = onState;\n    this.onReady = onReady;")
 # Board-only: the picker's refs and the press-elsewhere listener (the site's menu has its own).
 a = body.index("    this.setBack = (el) =>"); b = body.index("  }\n\n  componentDidMount() {")
 body = body[:a] + body[b:]

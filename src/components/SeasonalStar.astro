@@ -92,6 +92,16 @@ const moments = [
         let engine: InstanceType<typeof Seasons> | undefined;
         let size = [0, 0];
 
+        // Quality: 2 full; 1 lighter (30 fps, lower resolution); 0 lightest (no shadows or frost blur). Phones and small machines start
+        // at 1; the engine asks for less (onSlow) if frames are still slow once a scene is up. ?q=high|mid|low fixes it.
+        const fixed = { high: 2, mid: 1, low: 0 }[new URLSearchParams(location.search).get('q') ?? ''];
+        const nav = navigator as Navigator & { deviceMemory?: number };
+        const small =
+            matchMedia('(pointer: coarse)').matches ||
+            (navigator.hardwareConcurrency || 8) <= 4 ||
+            (nav.deviceMemory ?? 8) <= 4;
+        let quality = fixed ?? (small ? 1 : 2);
+
         // The bar says what is showing; on a tour, which scene it is on.
         const label = (look?: string) => {
             if (mode === 'auto') return today;
@@ -108,6 +118,14 @@ const moments = [
             engine = new Seasons({
                 mode,
                 startIn,
+                quality,
+                onSlow:
+                    fixed === undefined
+                        ? (q: number) => {
+                              quality = q;
+                              run(true);
+                          }
+                        : undefined,
                 onState: (s: { look: string }) => {
                     if (mode === 'tour') labelEl.textContent = label(s.look);
                 },

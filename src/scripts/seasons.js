@@ -199,11 +199,13 @@ function fluff(geo, amount) {
 }
 
 export class Seasons {
-  /** @param {{ mode?: string, startIn?: boolean, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void }} [options] */
-  constructor({ mode = 'auto', startIn = false, onState, onReady } = {}) {
+  /** @param {{ mode?: string, startIn?: boolean, quality?: number, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void, onSlow?: (quality: number) => void }} [options] */
+  constructor({ mode = 'auto', startIn = false, quality = 2, onState, onReady, onSlow } = {}) {
     this.state = { look: lookFor(new Date()), mode };
     this.startIn = startIn;
     this.fit = true;
+    this.quality = quality;
+    this.onSlow = onSlow;
     this.onState = onState;
     this.onReady = onReady;
     this.cmd = { raise: false, play: false };
@@ -274,7 +276,10 @@ export class Seasons {
     }
     // Resolution: on the site at most 1.5 device pixels a pixel and 4 million a layer (the star's art is 794 px across, so
     // more adds GPU load and no detail).
-    let dpr = Math.min(window.devicePixelRatio || 1, this.fit ? 1.5 : 2);
+    // Quality 2 is the full thing. 1 (phones, slow machines): 30 fps, lower resolution, shadows and frost redrawn every
+    // third frame. 0: also no shadows, frost blur or antialiasing. The site chooses, and steps down on onSlow.
+    const Q = this.quality ?? 2;
+    let dpr = Math.min(window.devicePixelRatio || 1, this.fit ? [1, 1.25, 1.5][Q] : 2);
     if (this.fit) dpr = Math.min(dpr, Math.sqrt(4e6 / (front.clientWidth * front.clientHeight)));
     dpr *= k;
     // The stage is 100px taller than the scene above it: that strip is for the ground under the star.
@@ -288,10 +293,12 @@ export class Seasons {
     const HV = h + GROUND, D = HV / (2 * s * Math.tan((FOV * Math.PI) / 360));
     const X = (x) => w / 2 + (x - 397) * s, Y = (y) => H0 / 2 + (y - 378) * s + drop;
 
-    const renderer = new T.WebGLRenderer({ canvas: gl, antialias: true, alpha: true });
+    const renderer = new T.WebGLRenderer({ canvas: gl, antialias: Q > 0, alpha: true });
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = Q > 0;
+    // Below full quality the shadow map is redrawn every few frames, or every frame while the star moves.
+    renderer.shadowMap.autoUpdate = Q === 2;
     renderer.autoClear = false;
     this.renderer = renderer;
     const camera = new T.PerspectiveCamera(FOV, w / HV, 10, 8000);
@@ -307,7 +314,7 @@ export class Seasons {
     scene.add(hemi);
     const key = new T.DirectionalLight(0xfff4e6, 1.9);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(Q === 2 ? 2048 : 1024, Q === 2 ? 2048 : 1024);
     key.shadow.camera.left = key.shadow.camera.bottom = -700;
     key.shadow.camera.right = key.shadow.camera.top = 700;
     key.shadow.camera.near = 100;
@@ -556,6 +563,48 @@ export class Seasons {
       }
     });
     // A present: the box, a ribbon that goes right round it both ways, a bow with tails, and a cap of snow.
+    // A prop that never moves, made of many small meshes, drawn as one mesh per material: far fewer draw calls (the
+    // presents and the sapling were most of Christmas's 478). Only plain indexed geometry is merged; anything else stays.
+    const bake = (grp) => {
+      grp.updateMatrixWorld(true);
+      const inv = grp.matrixWorld.clone().invert(), buckets = new Map(), out = new T.Group();
+      grp.traverse((o) => {
+        if (!o.isMesh) return;
+        const g = o.geometry, names = Object.keys(g.attributes).sort().join();
+        if (!g.index || names !== 'normal,position,uv' || Array.isArray(o.material)) { const m = o.clone(); m.matrixAutoUpdate = false; m.matrix.copy(inv).multiply(o.matrixWorld); out.add(m); return; }
+        const list = buckets.get(o.material) || [];
+        list.push([g, inv.clone().multiply(o.matrixWorld)]);
+        buckets.set(o.material, list);
+      });
+      buckets.forEach((list, mat) => {
+        let nv = 0, ni = 0;
+        list.forEach(([g]) => { nv += g.attributes.position.count; ni += g.index.count; });
+        const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni);
+        const v = new T.Vector3(), nm = inv.clone();
+        let ov = 0, oi = 0;
+        list.forEach(([g, mx]) => {
+          nm.copy(mx).invert().transpose();
+          const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
+          for (let i = 0; i < P.count; i++) {
+            v.fromBufferAttribute(P, i).applyMatrix4(mx); pos.set([v.x, v.y, v.z], (ov + i) * 3);
+            v.fromBufferAttribute(N, i).transformDirection(nm); nor.set([v.x, v.y, v.z], (ov + i) * 3);
+            uv[(ov + i) * 2] = U.getX(i); uv[(ov + i) * 2 + 1] = U.getY(i);
+          }
+          for (let i = 0; i < I.count; i++) idx[oi + i] = I.getX(i) + ov;
+          ov += P.count; oi += I.count;
+        });
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
+        geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+        geo.setIndex(new T.BufferAttribute(idx, 1));
+        const m = new T.Mesh(geo, mat);
+        m.castShadow = true;
+        out.add(m);
+      });
+      return out;
+    };
+
     const makePresent = ([bw, bh, bd, base, motif, col2, rib]) => {
       const grp = new T.Group();
       const tex = paperTex(base, motif, col2);
@@ -846,12 +895,12 @@ export class Seasons {
       if (lk === 'winter') place(makeBank(800, 500), 570, 0.15, 0);
       if (lk === 'christmas') place(makeBank(660, 480), 660, 0.15, 0);
       // Sticking out of the drift on the right: its foot is buried.
-      if (lk === 'christmas') { const tree = makeSapling(); tree.scale.setScalar(2.1); tree.rotation.y = -0.4; place(tree, 800, 0.12, 0, 4); }
+      if (lk === 'christmas') { const tree = bake(makeSapling()); tree.scale.setScalar(2.1); tree.rotation.y = -0.4; place(tree, 800, 0.12, 0, 4); }
       if (lk === 'winter') place(makeSnowman(), 25, 0.15, 42);
       // On Boxing Day the presents have been opened.
       const boxing = new Date().getMonth() === 11 && new Date().getDate() === 26;
       if (lk === 'christmas' && !boxing) PRESENT_SET.forEach(([x, dep, spec, rot, on]) => {
-        const g = makePresent(spec);
+        const g = bake(makePresent(spec));
         g.rotation.y = rot;
         g.scale.setScalar(1.8);
         place(g, 150 + (x - 150) * 1.38, dep, on ? 0 : spec[0] * s * 1.38, (on || 0) * 1.8, 120);
@@ -2386,7 +2435,13 @@ export class Seasons {
       }
     };
 
+    let frame = 0, lastDraw = 0, idleDrawn = false, slow = [];
     const loop = (now) => {
+      // Below full quality, 30 frames a second (on a 60 or 120 Hz screen, every second or fourth refresh).
+      if (Q < 2 && now - lastDraw < 31) { this.raf = requestAnimationFrame(loop); return; }
+      const gap = now - lastDraw;
+      lastDraw = now;
+      frame++;
       sequence(now);
       if (look !== this.state.look) reset(now);
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -2406,6 +2461,17 @@ export class Seasons {
       if (ev && t > ev.start + ev.dur) endEvent(t);
       if (!ev && relStart === null && t >= nextEv && phase === 'hold') startEvent(t);
       if (!ev && relStart === null && t >= nextRel && t > shakeAt + 2) { relStart = now; shed = false; }
+      // The star alone and still: the scene's layers are hidden and the star doesn't move, so draw nothing.
+      const idle = phase === 'alone' && pres === 0 && relStart === null;
+      if (idle && idleDrawn) { this.raf = requestAnimationFrame(loop); return; }
+      idleDrawn = idle;
+      // Too slow? Once a scene is up, if the median time between frames (of the last 60) is well over the target
+      // (60 fps at quality 2, 30 below), ask the site for less.
+      if (this.onSlow && Q > 0 && !this.slowAsked && phase === 'hold' && t > 3) {
+        slow.push(gap);
+        if (slow.length > 60) slow.shift();
+        if (slow.length === 60 && slow.slice().sort((a, b) => a - b)[30] > (Q === 2 ? 22 : 45)) { this.slowAsked = true; this.onSlow(Q - 1); }
+      }
       const e = ev ? envelope((t - ev.start) / ev.dur, 0.2, 0.3) : 0;
       const on = (name) => (ev && ev.name === name ? e : 0);
 
@@ -2614,23 +2680,27 @@ export class Seasons {
       const frost = (1 - raised) * (1 - Math.min(1, k * 4));
       // (Not while the scene is faded out: the back layer is hidden then.)
       if (frost > 0.02 && pres > 0.01) {
+        const blurNow = Q === 2 || frame % 3 === 0 || !this.frostCv;
         if (!this.frostCv) { this.frostCv = document.createElement('canvas'); this.starPath = new Path2D(); PIECES.forEach(([d]) => this.starPath.addPath(new Path2D(d))); }
         // Blurred at a quarter of the size (it is blurred anyway): a full-size blur every frame is the costliest thing here.
         const fcv = this.frostCv, FQ = 4, fw = Math.ceil(back.width / FQ), fh = Math.ceil(back.height / FQ);
-        if (fcv.width !== fw || fcv.height !== fh) { fcv.width = fw; fcv.height = fh; }
+        if (fcv.width !== fw || fcv.height !== fh) { fcv.width = fw; fcv.height = fh; fcv.dataset.fresh = ''; }
         const fg = fcv.getContext('2d');
-        fg.setTransform(1, 0, 0, 1, 0, 0);
-        fg.clearRect(0, 0, fw, fh);
-        fg.filter = `blur(${Math.max(1, Math.round((9 * dpr) / FQ))}px)`;
-        fg.drawImage(back, 0, 0, fw, fh);
-        fg.filter = 'none';
+        if (Q > 0 && (blurNow || fcv.dataset.fresh !== '1')) {
+          fg.setTransform(1, 0, 0, 1, 0, 0);
+          fg.clearRect(0, 0, fw, fh);
+          fg.filter = `blur(${Math.max(1, Math.round((9 * dpr) / FQ))}px)`;
+          fg.drawImage(back, 0, 0, fw, fh);
+          fg.filter = 'none';
+          fcv.dataset.fresh = '1';
+        }
         bc.save();
         bc.setTransform(dpr * s, 0, 0, dpr * s, dpr * (X(0) + shove * s), dpr * Y(0));
         bc.clip(this.starPath);
         bc.setTransform(1, 0, 0, 1, 0, 0);
         bc.globalAlpha = frost;
         bc.imageSmoothingQuality = 'high';
-        bc.drawImage(fcv, 0, 0, back.width, back.height);
+        if (Q > 0) bc.drawImage(fcv, 0, 0, back.width, back.height);
         if (LOOKS[look].night) {
           const sx0 = dpr * X(60), sy0 = dpr * Y(60), sx1 = dpr * X(740), sy1 = dpr * Y(740);
           const sheen = bc.createLinearGradient(sx0, sy0, sx1, sy1);
@@ -2646,6 +2716,7 @@ export class Seasons {
       }
 
       // ---- The relief and hats.
+      if (Q < 2 && Q > 0 && (frame % 3 === 0 || relStart !== null)) renderer.shadowMap.needsUpdate = true;
       renderer.clear();
       renderer.render(scene, camera);
       renderer.render(hatScene, camera);
