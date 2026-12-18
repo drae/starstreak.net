@@ -1534,58 +1534,93 @@ export class Seasons {
       }
       g.restore();
     };
-    // A sleigh and four reindeer in silhouette, facing +x, about 200 px long at scale 1.
+    // A sleigh and four reindeer, in colour (it flies by day), facing +x, about 200 px long at scale 1.
     const sleigh = (g, x, y, ang, sc, t) => {
+      const FUR = '#8a5a34', DARK = '#5a3a22', ANTLER = '#c9a27a', RED = '#c8202c', GOLD = '#d6a83a', WHITE = '#f6f4ee', SKIN = '#f0c6a4';
       g.save();
       g.translate(x, y);
       g.rotate(ang);
       g.scale(sc, sc);
-      g.fillStyle = g.strokeStyle = '#1d2a3b';
       g.lineCap = 'round';
       g.lineJoin = 'round';
+      // The reins.
+      g.strokeStyle = DARK;
       g.lineWidth = 1.2;
       g.beginPath(); g.moveTo(-4, -14); g.lineTo(150, -14); g.stroke();
       for (let i = 0; i < 4; i++) {
         const rx = 40 + i * 34, ph = t * 13 + i * 0.9, a1 = Math.sin(ph) * 0.7, a2 = Math.sin(ph + Math.PI) * 0.7;
+        // Legs first, behind the body.
+        g.strokeStyle = DARK;
+        g.lineWidth = 2;
+        [[rx + 8, a1], [rx + 5, a1 * 0.6], [rx - 8, a2], [rx - 5, a2 * 0.6]].forEach(([lx, a]) => {
+          g.beginPath(); g.moveTo(lx, -9); g.lineTo(lx + Math.sin(a) * 10, -9 + Math.cos(a) * 10); g.stroke();
+        });
+        g.fillStyle = FUR;
         g.beginPath(); g.ellipse(rx, -12, 12, 5.5, -0.08, 0, Math.PI * 2); g.fill();
+        // A paler belly.
+        g.fillStyle = '#b98a5e';
+        g.beginPath(); g.ellipse(rx, -9.5, 8, 2.4, -0.08, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = FUR;
         g.lineWidth = 4;
         g.beginPath(); g.moveTo(rx + 8, -14); g.lineTo(rx + 15, -22); g.stroke();
+        g.fillStyle = FUR;
         g.beginPath(); g.ellipse(rx + 18, -23, 5.5, 2.8, 0.3, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = ANTLER;
         g.lineWidth = 1.3;
         g.beginPath();
         g.moveTo(rx + 14, -25); g.lineTo(rx + 11, -33); g.moveTo(rx + 12.5, -29); g.lineTo(rx + 8, -31);
         g.moveTo(rx + 15.5, -25); g.lineTo(rx + 16.5, -34); g.moveTo(rx + 16, -30); g.lineTo(rx + 20, -33);
         g.stroke();
+        // A white tail.
+        g.strokeStyle = WHITE;
         g.lineWidth = 2;
-        [[rx + 8, a1], [rx + 5, a1 * 0.6], [rx - 8, a2], [rx - 5, a2 * 0.6]].forEach(([lx, a]) => {
-          g.beginPath(); g.moveTo(lx, -9); g.lineTo(lx + Math.sin(a) * 10, -9 + Math.cos(a) * 10); g.stroke();
-        });
         g.beginPath(); g.moveTo(rx - 11, -14); g.lineTo(rx - 15, -17); g.stroke();
+        // A red harness strap.
+        g.strokeStyle = RED;
+        g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(rx + 5, -17); g.lineTo(rx + 7, -7.5); g.stroke();
       }
+      // The lead reindeer's red nose, glowing.
       g.save();
       g.fillStyle = '#e0242f';
       g.shadowColor = 'rgba(255,60,60,0.9)';
       g.shadowBlur = 8;
       g.beginPath(); g.arc(40 + 3 * 34 + 23, -22, 2.4, 0, Math.PI * 2); g.fill();
       g.restore();
+      // The runners, in gold.
+      g.strokeStyle = GOLD;
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(-48, 6); g.lineTo(2, 6); g.quadraticCurveTo(12, 6, 10, -2); g.stroke();
+      g.beginPath(); g.moveTo(-36, 0); g.lineTo(-36, 6); g.moveTo(-10, 0); g.lineTo(-10, 6); g.stroke();
+      // The sack (behind Santa), Santa's red coat with its white trim, his face, beard and hat.
+      g.fillStyle = '#7a4a2a';
+      g.beginPath(); g.ellipse(-33, -17, 9, 10, -0.2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = RED;
+      g.beginPath(); g.ellipse(-19, -17, 8, 9, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = SKIN;
+      g.beginPath(); g.arc(-16, -29, 4.5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = WHITE;
+      g.beginPath(); g.moveTo(-20, -28); g.quadraticCurveTo(-18, -20, -13, -22); g.quadraticCurveTo(-11.5, -26, -12, -28); g.closePath(); g.fill();
+      g.fillStyle = RED;
+      g.beginPath(); g.moveTo(-21.5, -32); g.lineTo(-10, -32);
+      g.quadraticCurveTo(-10.5, -40, -15, -44); g.quadraticCurveTo(-21, -46.5, -26, -42);
+      g.quadraticCurveTo(-20.5, -41.5, -18.5, -38.5); g.quadraticCurveTo(-20.5, -35, -21.5, -32); g.fill();
+      g.fillStyle = WHITE;
+      g.beginPath(); g.roundRect(-23, -34.5, 14.5, 4, 2); g.fill();
+      g.beginPath(); g.arc(-26.5, -41.5, 2.8, 0, Math.PI * 2); g.fill();
+      // The arm holding the reins.
+      g.strokeStyle = RED;
+      g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(-15, -20); g.lineTo(-4, -14); g.stroke();
+      // The sleigh's body in front, red with a gold rim.
+      g.fillStyle = RED;
       g.beginPath();
       g.moveTo(-46, -22); g.quadraticCurveTo(-50, -2, -36, 0); g.lineTo(-2, 0);
       g.quadraticCurveTo(8, -4, 6, -14); g.quadraticCurveTo(2, -10, -6, -9); g.lineTo(-38, -9); g.lineTo(-40, -22);
       g.closePath(); g.fill();
-      g.lineWidth = 2;
-      g.beginPath(); g.moveTo(-48, 6); g.lineTo(2, 6); g.quadraticCurveTo(12, 6, 10, -2); g.stroke();
-      g.beginPath(); g.moveTo(-36, 0); g.lineTo(-36, 6); g.moveTo(-10, 0); g.lineTo(-10, 6); g.stroke();
-      g.beginPath(); g.ellipse(-33, -17, 9, 10, -0.2, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.ellipse(-19, -17, 8, 9, 0, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(-16, -29, 4.5, 0, Math.PI * 2); g.fill();
-      // Santa's hat: a fur band round the head, the crown going up and flopping back, a bobble on the end.
-      g.beginPath(); g.moveTo(-21.5, -32); g.lineTo(-10, -32);
-      g.quadraticCurveTo(-10.5, -40, -15, -44); g.quadraticCurveTo(-21, -46.5, -26, -42);
-      g.quadraticCurveTo(-20.5, -41.5, -18.5, -38.5); g.quadraticCurveTo(-20.5, -35, -21.5, -32); g.fill();
-      g.beginPath(); g.roundRect(-23, -34.5, 14.5, 4, 2); g.fill();
-      g.beginPath(); g.arc(-26.5, -41.5, 2.8, 0, Math.PI * 2); g.fill();
-      g.lineWidth = 2.5;
-      g.beginPath(); g.moveTo(-15, -20); g.lineTo(-4, -14); g.stroke();
+      g.strokeStyle = GOLD;
+      g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(-40, -22); g.lineTo(-38, -9); g.lineTo(-6, -9); g.quadraticCurveTo(2, -10, 6, -14); g.stroke();
       g.restore();
     };
 
