@@ -199,7 +199,7 @@ function fluff(geo, amount) {
 }
 
 export class Seasons {
-  /** @param {{ mode?: string, startIn?: boolean, quality?: number, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void, onSlow?: (quality: number) => void }} [options] */
+  /** @param {{ mode?: string, startIn?: boolean, quality?: number, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void, onSlow?: (quality: number, medianFrameMs: number) => void }} [options] */
   constructor({ mode = 'auto', startIn = false, quality = 2, onState, onReady, onSlow } = {}) {
     this.state = { look: lookFor(new Date()), mode };
     this.startIn = startIn;
@@ -278,7 +278,8 @@ export class Seasons {
     // more adds GPU load and no detail).
     // Quality 2 is the full thing. 1 (phones, slow machines): 30 fps, lower resolution, shadows and frost redrawn every
     // third frame. 0: also no shadows, frost blur or antialiasing. The site chooses, and steps down on onSlow.
-    const Q = this.quality ?? 2;
+    // (Q can drop while running, see the slow check in the loop: only resolution and antialiasing stay as first set.)
+    let Q = this.quality ?? 2;
     let dpr = Math.min(window.devicePixelRatio || 1, this.fit ? [1, 1.25, 1.5][Q] : 2);
     if (this.fit) dpr = Math.min(dpr, Math.sqrt(4e6 / (front.clientWidth * front.clientHeight)));
     dpr *= k;
@@ -2149,7 +2150,7 @@ export class Seasons {
     let shakeAt = -99, shakeShed = true;
     let acc = 0, drift = 0, nextRocket = 0, msgCount = 0, night = 0;
     // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
-    let pres = 0, phase = 'alone', phaseEnd = performance.now() + (this.startIn ? 0 : SEQ.FIRST * 1000), seqMode = null, tourAt = 0, pendingPlay = null, tintAt = -1, fadeMats = [];
+    let compiling = false, pres = 0, phase = 'alone', phaseEnd = performance.now() + (this.startIn ? 0 : SEQ.FIRST * 1000), seqMode = null, tourAt = 0, pendingPlay = null, tintAt = -1, fadeMats = [];
     const TOUR = Object.keys(LOOKS);
     const sky = Array.from({ length: 70 }, () => ({ x: rand(0, w), y: rand(0, h * 0.85), r: rand(0.4, 1.3), ph: rand(0, 6.3) }));
     const flake = (anywhere, fromLeft) => ({
@@ -2325,9 +2326,23 @@ export class Seasons {
         if (!o.material) return;
         [].concat(o.material).forEach((m) => {
           if (m.userData.op === undefined) m.userData = { ...m.userData, op: m.opacity, tr: m.transparent };
+          // Transparent from the start: switching it on and off for each fade recompiles the shader, a long stall on
+          // weak GPUs at the start and end of every fade.
+          if (!m.transparent) { m.transparent = true; m.needsUpdate = true; }
           if (!fadeMats.includes(m)) fadeMats.push(m);
         });
       }));
+      // Compile the new scene's shaders in the background; the fade waits for them (compiling on the first frame of the
+      // fade stalls it). Hidden things are skipped by compile, so show them for the call.
+      compiling = false;
+      if (renderer.compileAsync) {
+        const pv = propRoot.visible, hv = hatPivot.visible;
+        propRoot.visible = hatPivot.visible = true;
+        compiling = true;
+        Promise.all([renderer.compileAsync(propScene, camera), renderer.compileAsync(hatScene, camera)])
+          .catch(() => {}).then(() => { compiling = false; });
+        propRoot.visible = pv; hatPivot.visible = hv;
+      }
       tintAt = -1;
       tip.set(0, 0, 0); tipV.set(0, 0, 0); lastP.copy(top.mesh.position); lastV.set(0, 0, 0); lastR.set(0, 0, 0);
     };
@@ -2404,7 +2419,7 @@ export class Seasons {
         if (!W.look) { phase = 'out'; }
         else if (look !== W.look) { phase = 'alone'; phaseEnd = now; }
         else {
-          fadeTo(1, SEQ.FADE);
+          if (!compiling) fadeTo(1, SEQ.FADE);
           if (pres >= 1) { phase = 'hold'; phaseEnd = now + (W.tour ? SEQ.TOUR_HOLD : SEQ.HOLD) * 1000; nextEv = Math.min(nextEv, (now - since) / 1000 + 3); }
         }
       } else if (phase === 'hold') {
@@ -2422,13 +2437,12 @@ export class Seasons {
       // Show it: the 2D layers by their opacity, the 3D things by their materials, the star's tint by degrees.
       const op = String(Math.round(pres * 1000) / 1000);
       if (back.style.opacity !== op) { back.style.opacity = op; front.style.opacity = op; }
-      fadeMats.forEach((m) => {
-        const tr = pres < 1 || m.userData.tr;
-        if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
-        m.opacity = m.userData.op * pres;
-      });
+      fadeMats.forEach((m) => { m.opacity = m.userData.op * pres; });
       propRoot.visible = hatPivot.visible = pres > 0.001;
-      if (look && (tintAt < 0 || Math.abs(pres - tintAt) > 0.08 || (pres !== tintAt && (pres === 0 || pres === 1)))) {
+      // Re-tint only looks that tint the star or have night glass, in fewer steps below full quality: each re-tint
+      // redraws and re-uploads every piece's textures.
+      const tintStep = Q === 2 ? 0.08 : 0.24;
+      if (look && (LOOKS[look].tint || LOOKS[look].night) && (tintAt < 0 || Math.abs(pres - tintAt) > tintStep || (pres !== tintAt && (pres === 0 || pres === 1)))) {
         const tn = LOOKS[look].tint;
         tintPieces(tn ? [tn[0], tn[1] * pres] : null, LOOKS[look].night ? pres : 0);
         tintAt = pres;
@@ -2466,11 +2480,18 @@ export class Seasons {
       if (idle && idleDrawn) { this.raf = requestAnimationFrame(loop); return; }
       idleDrawn = idle;
       // Too slow? Once a scene is up, if the median time between frames (of the last 60) is well over the target
-      // (60 fps at quality 2, 30 below), ask the site for less.
-      if (this.onSlow && Q > 0 && !this.slowAsked && phase === 'hold' && t > 3) {
+      // (60 fps at quality 2, 30 below), drop a level, in place: no restart, nothing visible but a calmer frame rate.
+      // The site is told (onSlow) so a later restart, for a new size, starts there.
+      if (this.onSlow && Q > 0 && phase === 'hold' && t > 3) {
         slow.push(gap);
         if (slow.length > 60) slow.shift();
-        if (slow.length === 60 && slow.slice().sort((a, b) => a - b)[30] > (Q === 2 ? 22 : 45)) { this.slowAsked = true; this.onSlow(Q - 1); }
+        const median = slow.length === 60 ? slow.slice().sort((a, b) => a - b)[30] : 0;
+        if (median > (Q === 2 ? 22 : 45)) {
+          Q--;
+          slow = [];
+          renderer.shadowMap.autoUpdate = false;
+          this.onSlow(Q, median);
+        }
       }
       const e = ev ? envelope((t - ev.start) / ev.dur, 0.2, 0.3) : 0;
       const on = (name) => (ev && ev.name === name ? e : 0);
@@ -2716,7 +2737,7 @@ export class Seasons {
       }
 
       // ---- The relief and hats.
-      if (Q < 2 && Q > 0 && (frame % 3 === 0 || relStart !== null)) renderer.shadowMap.needsUpdate = true;
+      if (Q < 2 && (frame % (Q === 1 ? 3 : 6) === 0 || relStart !== null)) renderer.shadowMap.needsUpdate = true;
       renderer.clear();
       renderer.render(scene, camera);
       renderer.render(hatScene, camera);

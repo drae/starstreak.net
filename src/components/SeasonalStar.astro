@@ -93,7 +93,8 @@ const moments = [
         let size = [0, 0];
 
         // Quality: 2 full; 1 lighter (30 fps, lower resolution); 0 lightest (no shadows or frost blur). Phones and small machines start
-        // at 1; the engine asks for less (onSlow) if frames are still slow once a scene is up. ?q=high|mid|low fixes it.
+        // at 1; the engine drops a level itself, in place, if frames are still slow once a scene is up, and says so
+        // (onSlow) so a restart for a new size starts there. ?q=high|mid|low fixes the level.
         const fixed = { high: 2, mid: 1, low: 0 }[new URLSearchParams(location.search).get('q') ?? ''];
         const nav = navigator as Navigator & { deviceMemory?: number };
         const small =
@@ -101,6 +102,15 @@ const moments = [
             (navigator.hardwareConcurrency || 8) <= 4 ||
             (nav.deviceMemory ?? 8) <= 4;
         let quality = fixed ?? (small ? 1 : 2);
+        // Say in the console which level runs and why, and when it drops.
+        const names = ['low', 'mid', 'high'];
+        const why =
+            fixed !== undefined
+                ? 'set by ?q='
+                : small
+                  ? `chosen for this device (coarse pointer, ${navigator.hardwareConcurrency || '?'} cores, ${nav.deviceMemory ?? '?'} GB)`
+                  : 'default';
+        console.info(`[starstreak] quality ${names[quality]} (${why})`);
 
         // The bar says what is showing; on a tour, which scene it is on.
         const label = (look?: string) => {
@@ -114,6 +124,17 @@ const moments = [
             // Fresh canvases each time, so the old WebGL context goes with the old engine.
             layers().forEach((c) => c.replaceWith(c.cloneNode(false)));
             const [back, gl, front] = layers();
+            // Lost the WebGL context (out of GPU memory, say): start again a level lower rather than go blank.
+            gl.addEventListener(
+                'webglcontextlost',
+                (e) => {
+                    e.preventDefault();
+                    quality = Math.max(0, quality - 1);
+                    console.warn(`[starstreak] WebGL context lost; restarting at quality ${names[quality]}`);
+                    setTimeout(() => run(true), 500);
+                },
+                { once: true },
+            );
             size = [root.clientWidth, root.clientHeight];
             engine = new Seasons({
                 mode,
@@ -121,9 +142,12 @@ const moments = [
                 quality,
                 onSlow:
                     fixed === undefined
-                        ? (q: number) => {
+                        ? (q: number, median: number) => {
+                              // The engine has already dropped a level in place; remember it for any restart.
                               quality = q;
-                              run(true);
+                              console.info(
+                                  `[starstreak] quality stepped down to ${names[q]}: frames were taking ${Math.round(median)} ms (median of 60)`,
+                              );
                           }
                         : undefined,
                 onState: (s: { look: string }) => {
