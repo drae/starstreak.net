@@ -1,0 +1,352 @@
+---
+// The star with its scene for the date. The SVG star (IdleStar) shows first and stays for anyone who asks for reduced
+// motion or has no WebGL; otherwise the three.js engine (scripts/seasons.js) loads after first paint and takes over
+// once it has drawn. The star is alone at first, then the date's scene fades in, stays a while and fades out again.
+// The menu at the bottom right shows the other scenes and events out of season, or a tour of them all.
+import IdleStar from './IdleStar.astro';
+import { LOOKS, EVENTS } from '../scripts/seasons.js';
+
+type Look = { label: string; events: string[] };
+const looks = Object.entries(LOOKS as Record<string, Look>);
+const events = EVENTS as unknown as Record<string, [string, number]>;
+const scenes = looks.map(([id, l]) => ({ id, label: l.label }));
+const moments = [
+    { id: 'ev:star:relief', label: 'The star rising and flying apart' },
+    ...looks.flatMap(([id, l]) =>
+        l.events.map((e) => ({ id: `ev:${id}:${e}`, label: `${l.label}: the ${events[e][0]}` })),
+    ),
+];
+---
+
+<div class="seasonal">
+    <script is:inline>
+        // Before the SVG star paints: will the 3D star take over? Then the SVG one stays hidden (its white is solid, the
+        // 3D star's is frosted glass, so showing both blips) and the 3D star fades in instead.
+        (function () {
+            const probe = document.createElement('canvas');
+            const webgl = !!(probe.getContext('webgl2') || probe.getContext('webgl'));
+            if (webgl && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+                document.currentScript.parentElement.classList.add('will-live');
+        })();
+    </script>
+    <IdleStar />
+    <canvas class="layer" aria-hidden="true"></canvas>
+    <canvas class="layer" aria-hidden="true"></canvas>
+    <canvas class="layer" aria-hidden="true"></canvas>
+
+    <div class="picker" hidden>
+        <button type="button" class="picker-toggle" aria-expanded="false" aria-controls="scene-menu">
+            <span data-picker-label>Today's scene</span>
+            <svg viewBox="0 0 12 8" aria-hidden="true">
+                <path d="M1 6.5l5-5 5 5"></path>
+            </svg>
+        </button>
+        <div id="scene-menu" class="picker-menu hide" aria-label="Scenes">
+            <button type="button" data-select="auto" aria-pressed="true" data-today>
+                Today's scene
+            </button>
+            <button type="button" data-select="star" aria-pressed="false">
+                The star alone
+            </button>
+            <button type="button" data-select="tour" aria-pressed="false">
+                A tour of every scene
+            </button>
+            <h4>Scenes</h4>
+            {scenes.map((s) => (
+                <button type="button" data-select={s.id} aria-pressed="false">
+                    {s.label}
+                </button>
+            ))}
+            <h4>Events</h4>
+            {moments.map((m) => (
+                <button type="button" data-select={m.id} aria-pressed="false">
+                    {m.label}
+                </button>
+            ))}
+        </div>
+    </div>
+</div>
+
+<script>
+    const root = document.querySelector<HTMLElement>('.seasonal')!;
+    const layers = () => [...root.querySelectorAll<HTMLCanvasElement>('canvas.layer')];
+    const picker = root.querySelector<HTMLElement>('.picker')!;
+    const toggle = picker.querySelector<HTMLButtonElement>('.picker-toggle')!;
+    const menu = picker.querySelector<HTMLElement>('.picker-menu')!;
+    const labelEl = picker.querySelector<HTMLElement>('[data-picker-label]')!;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('[data-select]')];
+
+    if (root.classList.contains('will-live')) {
+        requestAnimationFrame(() => setTimeout(start, 0));
+        // A slow start (a slow connection): show the SVG star meanwhile.
+        setTimeout(() => !root.classList.contains('is-live') && root.classList.remove('will-live'), 2000);
+    }
+
+    async function start() {
+        const { Seasons, LOOKS, lookFor } = await import('../scripts/seasons.js');
+        const looks = LOOKS as Record<string, { label: string }>;
+        const today = `${looks[lookFor(new Date())].label} (today)`;
+        items.find((b) => b.dataset.select === 'auto')!.textContent = today;
+
+        let mode = 'auto';
+        let engine: InstanceType<typeof Seasons> | undefined;
+        let size = [0, 0];
+
+        // The bar says what is showing; on a tour, which scene it is on.
+        const label = (look?: string) => {
+            if (mode === 'auto') return today;
+            if (mode === 'tour') return `Tour: ${looks[look ?? 'winter'].label}`;
+            return items.find((b) => b.dataset.select === mode)?.textContent?.trim() ?? '';
+        };
+
+        const run = (startIn: boolean) => {
+            engine?.destroy();
+            // Fresh canvases each time, so the old WebGL context goes with the old engine.
+            layers().forEach((c) => c.replaceWith(c.cloneNode(false)));
+            const [back, gl, front] = layers();
+            size = [root.clientWidth, root.clientHeight];
+            engine = new Seasons({
+                mode,
+                startIn,
+                onState: (s: { look: string }) => {
+                    if (mode === 'tour') labelEl.textContent = label(s.look);
+                },
+                onReady: () => {
+                    root.classList.add('is-live');
+                    picker.hidden = false;
+                },
+            });
+            engine.mount(back, gl, front);
+        };
+        run(false);
+
+        // Restart for a new size: only when the width changes or the height changes a lot (a phone's address bar
+        // coming and going should not restart the scene).
+        let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+        addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                const [w, h] = [root.clientWidth, root.clientHeight];
+                if (w !== size[0] || Math.abs(h - size[1]) > 120) run(true);
+            }, 250);
+        });
+
+        // The menu: the kerogensystems.com dropdown, opening upwards.
+        const open = (on: boolean) => {
+            toggle.setAttribute('aria-expanded', String(on));
+            menu.classList.toggle('show', on);
+            menu.classList.toggle('hide', !on);
+        };
+        const select = (id: string) => {
+            mode = id;
+            items.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.select === id)));
+            labelEl.textContent = label(engine?.state.look);
+            engine?.setState({ mode: id });
+        };
+        labelEl.textContent = today;
+        toggle.addEventListener('click', () => open(toggle.getAttribute('aria-expanded') !== 'true'));
+        items.forEach((b) =>
+            b.addEventListener('click', () => {
+                open(false);
+                toggle.focus();
+                select(b.dataset.select!);
+            }),
+        );
+        document.addEventListener('pointerdown', (e) => !picker.contains(e.target as Node) && open(false), true);
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true') return;
+            open(false);
+            if (picker.contains(document.activeElement)) toggle.focus();
+        });
+    }
+</script>
+
+<style>
+    .seasonal {
+        position: absolute;
+        container-type: size;
+        inset: 0;
+    }
+
+    /* The SVG star at the engine's size and place, so the hand-over doesn't jump. --s is one star pixel on screen.
+       The engine (seasons.js start(), fit) lays out at s = 0.5 and scales by k = 2 --s, with a ground strip of 100k and
+       the star's centre 18k below the middle of the rest: so --s is the smaller of 0.66 w / 794 and
+       0.68 h / 756 / (1 + 200 * 0.68 / 756), and the centre is 32k = 64 --s above the middle of the screen. */
+    .seasonal :global(.idle-star) {
+        transition:
+            opacity 0.4s ease,
+            visibility 0s linear;
+    }
+
+    .seasonal :global(.logo) {
+        --s: min(66cqw / 794, 100cqh * 0.000762);
+
+        top: calc(50cqh - var(--s) * (64 + 378));
+        left: calc(50cqw - var(--s) * 397);
+        width: calc(var(--s) * 794);
+        max-width: none;
+        height: calc(var(--s) * 756);
+        max-height: none;
+    }
+
+    .layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        opacity: 0;
+        transition: opacity 0.8s ease;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* Once the engine has drawn, its star takes over from the SVG one */
+    .is-live .layer {
+        opacity: 1;
+    }
+
+    .will-live:not(.is-live) :global(.idle-star) {
+        opacity: 0;
+    }
+
+    .is-live :global(.idle-star) {
+        visibility: hidden;
+        opacity: 0;
+        transition:
+            opacity 0.4s ease,
+            visibility 0s linear 0.4s;
+    }
+
+    .picker {
+        --blue: #0a5fd8;
+
+        position: absolute;
+        right: calc(16px + env(safe-area-inset-right));
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        z-index: 1;
+        font-family: Helvetica, Arial, sans-serif;
+    }
+
+    .picker[hidden] {
+        display: none;
+    }
+
+    .picker-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        transition:
+            background-color 0.2s ease-in-out,
+            box-shadow 0.3s ease-in-out;
+        cursor: pointer;
+        box-shadow:
+            0 0 0 2px #f5f5f5,
+            0 18px 40px -12px rgb(10 95 216 / 50%);
+        border: 0;
+        background: var(--blue);
+        padding: 0.65rem 1.1rem;
+        min-width: 13rem;
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.875rem;
+
+        &:hover {
+            box-shadow:
+                0 0 0 2px #f5f5f5,
+                0 22px 44px -10px rgb(10 95 216 / 60%);
+            background: color-mix(in oklab, var(--blue) 85%, white);
+        }
+
+        &:focus-visible {
+            outline: 2px solid #222;
+            outline-offset: 4px;
+        }
+
+        & svg {
+            transition: transform 0.25s ease-in-out;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            margin-left: auto;
+            width: 12px;
+            height: 8px;
+        }
+
+        &[aria-expanded='true'] svg {
+            transform: rotate(180deg);
+        }
+    }
+
+    /* The list: a plain white panel above the bar, one column, small section headings; scrolls if the screen is short */
+    .picker-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 0.5rem);
+        transition:
+            opacity 0.2s ease,
+            transform 0.2s ease,
+            visibility 0.2s;
+        box-shadow: 0 20px 40px -14px rgb(0 0 0 / 30%);
+        background: #fff;
+        padding: 0.5rem 0;
+        width: max(100%, 18rem);
+        max-height: min(28rem, 70dvh);
+        overflow-y: auto;
+
+        &.show {
+            transform: translateY(0);
+            visibility: visible;
+            opacity: 1;
+        }
+
+        &.hide {
+            transform: translateY(6px);
+            visibility: hidden;
+            opacity: 0;
+        }
+
+        & h4 {
+            margin: 0.75rem 1.1rem 0.25rem;
+            color: #5a6b7b;
+            font-weight: 700;
+            font-size: 0.68rem;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        & button {
+            display: block;
+            cursor: pointer;
+            border: 0;
+            background: none;
+            padding: 0.375rem 1.1rem;
+            width: 100%;
+            color: #222;
+            font: inherit;
+            font-size: 0.9rem;
+            text-align: left;
+
+            &:hover {
+                background: #eef3f9;
+            }
+
+            &[aria-pressed='true'] {
+                color: var(--blue);
+                font-weight: 700;
+            }
+
+            &:focus-visible {
+                outline: 2px solid #222;
+                outline-offset: -2px;
+            }
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .layer,
+        .picker-menu,
+        .picker-toggle svg {
+            transition: none;
+        }
+    }
+</style>

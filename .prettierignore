@@ -3,3 +3,5 @@ dist/**
 .astro/**
 .wrangler/**
 pnpm-lock.yaml
+# Generated from the Seasons board (see the file's header)
+src/scripts/seasons.js
