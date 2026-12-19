@@ -1,8 +1,11 @@
+[tools]
+delta = "latest"
+pnpm = "12.30.1"
+
 [env]
 # Project CLIs (wrangler, astro...) by bare name, at the versions in package.json
 _.path = ["node_modules/.bin"]
 
-[tools]
-delta = "latest"
-node  = "24.16.0"
-pnpm  = "10.5.2"
+[settings]
+# Node comes from .node-version, which Cloudflare reads too
+idiomatic_version_file_enable_tools = ["node"]

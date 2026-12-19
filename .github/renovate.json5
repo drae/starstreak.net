@@ -1,0 +1,86 @@
+{
+    extends: ['config:recommended', ':semanticCommits', 'helpers:pinGitHubActionDigests'],
+    rebaseWhen: 'conflicted',
+    // pnpm refuses packages younger than a day (minimumReleaseAge), so don't propose them sooner
+    minimumReleaseAge: '1 day',
+    packageRules: [
+        // Labels by update type and source
+        { matchUpdateTypes: ['major'], labels: ['type/major'] },
+        { matchUpdateTypes: ['minor'], labels: ['type/minor'] },
+        { matchUpdateTypes: ['patch'], labels: ['type/patch'] },
+        { matchDatasources: ['npm'], addLabels: ['renovate/npm'] },
+        { matchDatasources: ['github-releases', 'github-tags'], addLabels: ['renovate/github-release'] },
+        { matchManagers: ['github-actions'], addLabels: ['renovate/github-action'] },
+        {
+            // 0.x packages can break on a minor bump, so they keep their own PRs.
+            matchPackageNames: ['*'],
+            matchUpdateTypes: ['minor', 'patch'],
+            matchCurrentVersion: '!/^0/',
+            groupName: 'all non-major dependencies',
+            groupSlug: 'all-minor-patch',
+        },
+        {
+            // Merged without review once the Checks workflow passes. Left out: wrangler, which the checks don't exercise.
+            matchDepTypes: ['devDependencies'],
+            matchPackageNames: ['!wrangler'],
+            matchUpdateTypes: ['minor', 'patch'],
+            matchCurrentVersion: '!/^0/',
+            groupName: 'dev tools',
+            groupSlug: 'dev-tools',
+            minimumReleaseAge: '3 days',
+            automerge: true,
+            // GitHub's own automerge needs branch protection, so Renovate does the merge
+            platformAutomerge: false,
+        },
+        // Breaking updates of the key packages come as draft PRs: visible, but not mergeable until marked ready.
+        // Each family is one PR, with what to check in its description.
+        {
+            matchPackageNames: ['node'],
+            matchUpdateTypes: ['major'],
+            draftPR: true,
+            prBodyNotes: [
+                '**Before merging:** stay on an even (LTS) major. `.node-version` sets it for Cloudflare, mise and CI.',
+            ],
+        },
+        {
+            matchPackageNames: ['pnpm'],
+            matchUpdateTypes: ['major'],
+            draftPR: true,
+            prBodyNotes: [
+                '**Before merging:** read the migration guide for moved or removed settings (`pnpm-workspace.yaml`), check the lockfile updated, and check the Cloudflare build log shows the new pnpm.',
+            ],
+        },
+        {
+            matchPackageNames: ['astro', '@astrojs/**', 'prettier-plugin-astro', 'eslint-plugin-astro'],
+            matchUpdateTypes: ['major'],
+            groupName: 'astro major',
+            draftPR: true,
+            prBodyNotes: [
+                '**Before merging:** read the upgrade guide, then `pnpm build` and check the star in `pnpm dev`.',
+            ],
+        },
+        {
+            // 0.x: a minor bump can break
+            matchPackageNames: ['three', '@types/three'],
+            matchUpdateTypes: ['major', 'minor'],
+            groupName: 'three',
+            draftPR: true,
+            prBodyNotes: [
+                '**Before merging:** check the star in `pnpm dev`: the relief, a few scenes (the menu bottom right) and the shadows.',
+            ],
+        },
+        {
+            matchPackageNames: ['typescript', 'typescript-eslint', 'eslint', '@eslint/js', 'eslint-config-prettier'],
+            matchUpdateTypes: ['major'],
+            groupName: 'typescript and eslint major',
+            draftPR: true,
+            prBodyNotes: ['**Before merging:** `pnpm build` and `pnpm lint` locally.'],
+        },
+        {
+            matchPackageNames: ['wrangler'],
+            matchUpdateTypes: ['major'],
+            draftPR: true,
+            prBodyNotes: ['**Before merging:** `pnpm preview` and check the site serves as before.'],
+        },
+    ],
+}
