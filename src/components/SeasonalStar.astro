@@ -4,10 +4,11 @@
 // once it has drawn. The star is alone at first, then the date's scene fades in, stays a while and fades out again.
 // The menu at the bottom right shows the other scenes and events out of season, or a tour of them all.
 import IdleStar from './IdleStar.astro';
-import { LOOKS, EVENTS } from '../scripts/seasons.js';
+import { LOOKS, EVENTS, YEAR_ORDER } from '../scripts/seasons.js';
 
 type Look = { label: string; events: string[] };
-const looks = Object.entries(LOOKS as Record<string, Look>);
+// Through the year, from New Year to Christmas.
+const looks = YEAR_ORDER.map((id) => [id, (LOOKS as Record<string, Look>)[id]] as const);
 const events = EVENTS as unknown as Record<string, [string, number]>;
 const scenes = looks.map(([id, l]) => ({ id, label: l.label }));
 const moments = [

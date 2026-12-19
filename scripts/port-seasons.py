@@ -29,7 +29,7 @@ body = re.sub(r"    this\.debug = .*\n", "", body)
 # The board's renderVals goes.
 a = body.index("  renderVals() {"); b = body.rindex("}")
 body = body[:a].rstrip() + "\n}\n"
-body += "\nexport { LOOKS, EVENTS, lookFor };\n"
+body += "\nexport { LOOKS, EVENTS, YEAR_ORDER, lookFor };\n"
 # The three.js names the board uses (it loads a bundle of just these as window.THREE).
 names = 'WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Points, Shape, ExtrudeGeometry, BufferGeometry, BufferAttribute, MeshStandardMaterial, MeshPhysicalMaterial, PointsMaterial, TextureLoader, SRGBColorSpace, AmbientLight, DirectionalLight, Color, Vector2, Vector3, Quaternion, MathUtils, PlaneGeometry, CanvasTexture, DoubleSide, PMREMGenerator, ACESFilmicToneMapping, HemisphereLight, TorusGeometry, SphereGeometry, LatheGeometry, CatmullRomCurve3, BoxGeometry, CylinderGeometry, ConeGeometry, RepeatWrapping, MeshDepthMaterial, RGBADepthPacking'
 head = f"""/* eslint-disable -- generated from the Seasons board; lint and format the board, not this */
