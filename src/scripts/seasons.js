@@ -17,7 +17,10 @@ const GLASS = 0.2, GLASS_NIGHT = 0.07;
 const XMAS_LIGHTS = 'wrap';
 // The sequence: the star alone first, then its scene fades in, stays a while and fades out again.
 // Seconds: FIRST alone at the start, FADE in or out, HOLD on show, ALONE between showings; TOUR_* when touring every scene.
-const SEQ = { FIRST: 5, FADE: 1.5, HOLD: 45, ALONE: 25, TOUR_HOLD: 22, TOUR_ALONE: 5 };
+// The star's moves (seconds), and the order the menu's run of them goes in (ending with its rise and flying apart).
+const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5 };
+const STAR_RUN = ['tilt', 'breathe', 'ripple', 'flip', 'relief'];
+const SEQ = { FIRST: 5, FADE: 1.5, HOLD: 90, ALONE: 25, TOUR_HOLD: 40, TOUR_ALONE: 5 };
 // A bright rim along the glass edges (0 = none).
 const RIM = 0;
 // The six pieces of the logo, with how far each flies in a burst: [path, dx, dy, dz, spin z (deg)]. dy is down.
@@ -72,7 +75,26 @@ const VSHIFT = `#include <begin_vertex>
   transformed.x += uWind * (15.0 * sin(wq.y * 0.021 + uTime * 7.0) + 6.0 * sin(wq.y * 0.057 - uTime * 12.0) + 22.0 * lift);
   transformed.y += uWind * 4.0 * sin(wq.x * 0.03 + uTime * 9.0);
   transformed.x += uHaze * 2.2 * sin(wq.y * 0.09 + uTime * 5.0);
-  transformed.y += uHaze * 1.6 * sin(wq.x * 0.07 - uTime * 4.0);`;
+  transformed.y += uHaze * 1.6 * sin(wq.x * 0.07 - uTime * 4.0);
+  vec3 rp = ripH(wq.xy);
+  transformed.z += rp.x * (1.0 + 0.1 * uLayer) / uScaleZ;`;
+// The ripple: a wave and a smaller one behind it, running out from the middle. ripH gives its height and slope at a
+// point (world units). The slope leans the normal, so the light catches the wave (in object space, where z is squashed).
+const RIPFN = `
+vec3 ripH(vec2 p) {
+  vec2 d = p - uRipC;
+  float r = max(length(d), 1.0);
+  float a = (r - uRip) / 75.0, b = (r - uRip + 190.0) / 60.0;
+  float h1 = 52.0 * exp(-a * a), h2 = 24.0 * exp(-b * b);
+  float dh = h1 * (-2.0 * a / 75.0) + h2 * (-2.0 * b / 60.0);
+  return uRipA * vec3(h1 + h2, dh * d / r);
+}
+`;
+const NSHIFT = `#include <beginnormal_vertex>
+  {
+    vec3 np = ripH((modelMatrix * vec4(position, 1.0)).xy);
+    objectNormal = normalize(vec3(-np.yz, uScaleZ * objectNormal.z));
+  }`;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -92,6 +114,14 @@ function easter(y) {
   return [Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1];
 }
 
+// The menu's names for a run of events (a scene's in turn, or the star's moves): the item's title, a short line under
+// it saying what plays, and what the bar says while it runs.
+function runLabel(lk) {
+  if (lk === 'star') return { title: 'The star', sub: 'Tilts, ripples, flips, flies apart', bar: "The star's moves" };
+  const names = LOOKS[lk].events.map((e) => EVENTS[e][0]);
+  const sub = names.join(', then ');
+  return { title: LOOKS[lk].label, sub: sub[0].toUpperCase() + sub.slice(1), bar: LOOKS[lk].label + ' events' };
+}
 function lookFor(d) {
   const m = d.getMonth() + 1, day = d.getDate();
   if ((m === 12 && day === 31) || (m === 1 && day === 1)) return 'newyear';
@@ -216,7 +246,7 @@ export class Seasons {
     this.onSlow = onSlow;
     this.onState = onState;
     this.onReady = onReady;
-    this.cmd = { raise: false, play: false };
+    this.cmd = { raise: false, play: false, move: null };
   }
 
   setState(o) {
@@ -338,7 +368,7 @@ export class Seasons {
     rim.position.set(700, -300, 300);
     scene.add(rim);
 
-    const U = { uTime: { value: 0 }, uWind: { value: 0 }, uHaze: { value: 0 } };
+    const U = { uTime: { value: 0 }, uWind: { value: 0 }, uHaze: { value: 0 }, uRip: { value: 0 }, uRipA: { value: 0 }, uRipC: { value: new T.Vector2() }, uScaleZ: { value: 1 } };
     const { px, piece, paint, height, cover, rim: edge } = this.prepare();
     const painted = (x, y) => {
       x = Math.round(x); y = Math.round(y);
@@ -415,9 +445,11 @@ export class Seasons {
         const mat = new T.MeshStandardMaterial({
           map: L.tex, emissiveMap: L.tex, emissive: 0xffffff, transparent: true, alphaTest: 0.02, roughness: 0.5, metalness: 0, side: T.DoubleSide,
         });
+        const uLayer = { value: b };
         mat.onBeforeCompile = (sh) => {
-          sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uHaze = U.uHaze;
-          sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform float uHaze;\n' + sh.vertexShader.replace('#include <begin_vertex>', VSHIFT);
+          sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uHaze = U.uHaze; sh.uniforms.uRip = U.uRip; sh.uniforms.uRipA = U.uRipA; sh.uniforms.uRipC = U.uRipC;
+          sh.uniforms.uScaleZ = U.uScaleZ; sh.uniforms.uLayer = uLayer;
+          sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform float uHaze;\nuniform float uRip;\nuniform float uRipA;\nuniform vec2 uRipC;\nuniform float uScaleZ;\nuniform float uLayer;\n' + RIPFN + sh.vertexShader.replace('#include <beginnormal_vertex>', NSHIFT).replace('#include <begin_vertex>', VSHIFT);
         };
         const sheet = new T.Mesh(geo, mat);
         sheet.position.z = b * LAYER_GAP;
@@ -427,6 +459,8 @@ export class Seasons {
           // Shadows in the shape of the cut-out, not of the sheet's rectangle.
           sheet.castShadow = true;
           sheet.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: L.tex, alphaTest: 0.5 });
+          // Its shadow moves with it in the ripple.
+          sheet.customDepthMaterial.onBeforeCompile = mat.onBeforeCompile;
         }
         mats.push(mat);
         mesh.add(sheet);
@@ -645,11 +679,20 @@ export class Seasons {
       return grp;
     };
     const snowMat = std(0xffffff, { roughness: 0.95, emissive: 0x141a22 });
+    const treeBend = { value: 0 };
     // A sad little sapling: spindly and nearly bare, thin branches reaching up with a little fan of needles at each tip,
     // a dusting of snow, a top that bows right over, and one red bauble weighing down the branch below it.
     const makeSapling = () => {
       const grp = new T.Group();
-      const bark = std(0x6b4a2e, { roughness: 1 }), needles = std(0x3f7a3a, { roughness: 0.85 });
+      const bark = std(0x6b4a2e, { roughness: 1 }), needles = std(0x3f7a3a, { roughness: 0.85 }), tsnow = snowMat.clone();
+      // In a blizzard the whole tree bends with the wind, more the higher up it is (in the shader: it is baked into one
+      // mesh per material).
+      [bark, needles, tsnow].forEach((m) => {
+        m.onBeforeCompile = (sh) => {
+          sh.uniforms.uBend = treeBend;
+          sh.vertexShader = 'uniform float uBend;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  float bh = clamp(position.y / 190.0, 0.0, 1.4);\n  transformed.x += uBend * 46.0 * bh * bh;\n  transformed.y -= uBend * uBend * 10.0 * bh * bh * bh;');
+        };
+      });
       const H = 190;
       // The trunk: one smooth bend, nearly straight low down, bowing over more and more towards the top.
       const trunk = [new T.Vector3(0, 0, 0)], dirs = [], cum = [0];
@@ -682,7 +725,7 @@ export class Seasons {
           f.add(n);
         }
         if (snow) {
-          const sn = new T.Mesh(fluff(new T.SphereGeometry(size * 0.3, 12, 8), 0.5), snowMat);
+          const sn = new T.Mesh(fluff(new T.SphereGeometry(size * 0.3, 12, 8), 0.5), tsnow);
           sn.scale.set(1.5, 0.45, 1);
           sn.position.set(size * 0.35, size * 0.12, 0);
           f.add(sn);
@@ -722,13 +765,18 @@ export class Seasons {
       btip.position.x = blen;
       btip.rotation.z = -0.55;
       const bx = blen * 0.82;
+      // The bauble hangs from its own pivot, so it can swing (kept out of the baked mesh).
+      const pend = new T.Group();
+      pend.position.set(bx, 0, 0);
       const string = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 8, 4), std(0xc9a640));
-      string.position.set(bx, -4, 0);
+      string.position.set(0, -4, 0);
       const bauble = new T.Mesh(new T.SphereGeometry(8.5, 20, 14), std(0xc81e2a, { roughness: 0.25, metalness: 0.3 }));
-      bauble.position.set(bx, -16, 0);
+      bauble.position.set(0, -16, 0);
       const cap = new T.Mesh(new T.CylinderGeometry(2.2, 2.2, 3, 8), std(0xd4b24c, { roughness: 0.4, metalness: 0.6 }));
-      cap.position.set(bx, -8, 0);
-      barm.add(btw, btip, string, bauble, cap);
+      cap.position.set(0, -8, 0);
+      pend.add(string, bauble, cap);
+      barm.add(btw, btip, pend);
+      grp.userData.pend = pend;
       bb.add(barm);
       grp.add(bb);
       grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -941,7 +989,24 @@ export class Seasons {
       if (lk === 'winter') place(makeBank(800, 500), 570, 0.15, 0);
       if (lk === 'christmas') place(makeBank(660, 480), 660, 0.15, 0);
       // Sticking out of the drift on the right: its foot is buried.
-      if (lk === 'christmas') { const tree = bake(makeSapling()); tree.scale.setScalar(2.1); tree.rotation.y = -0.4; place(tree, 800, 0.12, 0, 4); }
+      if (lk === 'christmas') {
+        const sap = makeSapling(), pend = sap.userData.pend;
+        sap.updateMatrixWorld(true);
+        const pivot = new T.Vector3().setFromMatrixPosition(pend.matrixWorld), hang = new T.Quaternion();
+        pend.getWorldQuaternion(hang);
+        pend.parent.remove(pend);
+        const tree = bake(sap), pg = new T.Group();
+        pend.position.set(0, 0, 0);
+        pend.quaternion.copy(hang);
+        // The swing is about the tree's z axis (side to side as we see it), whatever way the branch points.
+        const sw = new T.Group();
+        sw.add(pend);
+        pg.add(sw);
+        pg.position.copy(pivot);
+        tree.add(pg);
+        tree.userData.sway = { pg, sw, pivot, ang: 0, vel: 0 };
+        tree.scale.setScalar(2.1); tree.rotation.y = -0.4; place(tree, 800, 0.12, 0, 4);
+      }
       if (lk === 'winter') place(makeSnowman(), 25, 0.15, 42);
       if (lk === 'newyear') place(makeSnowman(true), 25, 0.15, 42);
       // On Boxing Day the presents have been opened.
@@ -962,7 +1027,9 @@ export class Seasons {
         props.push({ obj: egg, sx, sy, shadow: 26 * size, egg: true });
       });
     };
+    let lastPropT = 0;
     const stepProps = (t, on) => {
+      const dtP = Math.min(0.05, Math.max(0, t - lastPropT)); lastPropT = t;
       const lit = 1 - 0.55 * night;
       propHemi.intensity = 0.7 * lit; propKey.intensity = 1.9 * lit;
       props.forEach((p) => {
@@ -972,6 +1039,22 @@ export class Seasons {
           p.obj.children[0].rotation.z = p.obj.userData.tilt + wig * 0.2 * Math.sin(t * 20 + p.sx);
         }
         if (p.obj.userData.tail) p.obj.userData.tail.rotation.z = 0.15 + Math.sin(t * 1.6) * 0.12 * breeze(t, p.sx);
+        const sway = p.obj.userData.sway;
+        if (sway) {
+          // The sapling in the blizzard: it bends right over with the wind in gusts and shivers; the bauble swings on its
+          // string, pushed by the bend and jiggled by the gusts, and settles after.
+          const bz = on('blizzard');
+          const bend = bz * (0.55 + 0.3 * Math.sin(t * 1.9) * Math.sin(t * 0.7 + 1)) + bz * 0.06 * Math.sin(t * 13);
+          const db = (bend - (sway.bend || 0)) / Math.max(dtP, 0.001);
+          sway.bend = bend;
+          treeBend.value = bend;
+          const h = clamp01(sway.pivot.y / 190) ** 2;
+          sway.pg.position.set(sway.pivot.x + bend * 46 * h, sway.pivot.y - bend * bend * 10 * h * clamp01(sway.pivot.y / 190), sway.pivot.z);
+          const target = 0.5 * bz + 0.18 * bz * Math.sin(t * 9.5);
+          sway.vel += ((target - sway.ang) * 40 - sway.vel * 2.2 - db * 0.9) * dtP;
+          sway.ang += sway.vel * dtP;
+          sway.sw.rotation.z = sway.ang;
+        }
       });
     };
 
@@ -1022,19 +1105,23 @@ export class Seasons {
     };
 
     // ---- Edges and spots on the paint.
-    const caps = edgeRuns((nx, ny) => ny < -0.25, painted).map((e, ei) => {
+    // Upward edges with paint inside, and (less snow, in clumps) those of the bare glass, such as the top point's.
+    const up = (nx, ny) => ny < -0.25;
+    const caps = edgeRuns(up, painted).concat(edgeRuns(up, (x, y) => !painted(x, y)).map((e) => ({ ...e, bare: true }))).map((e, ei) => {
       const n = Math.max(3, Math.round(e.len / 6)), flat = -e.ny, pts = [];
       for (let i = 0; i <= n; i++) {
         const f = i / n;
-        // Level edges hold an even blanket; slopes hold clumps with gaps.
-        const patch = flat > 0.7
+        // Level edges hold an even blanket; slopes hold clumps with gaps; bare glass a thinner, broken line.
+        const patch = e.bare
+          ? (flat > 0.7 ? 0.55 + 0.2 * Math.sin(i * 1.3 + ei * 2.7) : 0.6 * clamp01(Math.sin(i * 0.6 + ei * 1.9) * 1.4 - 0.15))
+          : flat > 0.7
           ? 0.8 + 0.2 * Math.sin(i * 1.7 + ei * 3.1)
           : clamp01(Math.sin(i * 0.55 + ei * 2.3) * 1.3 - 0.2) * (0.7 + 0.3 * Math.sin(i * 2.1 + ei));
         pts.push({ x: e.a[0] + (e.b[0] - e.a[0]) * f, y: e.a[1] + (e.b[1] - e.a[1]) * f, w: patch * Math.pow(Math.sin(Math.PI * f), 0.35) });
       }
       return { ...e, flat, pts };
     });
-    const ledges = caps.filter((c) => c.flat > 0.6);
+    const ledges = caps.filter((c) => c.flat > 0.6 && !c.bare);
     const drips = edgeRuns((nx, ny) => ny > 0.45, painted);
     const randomPaint = (minGap, others) => {
       for (let tries = 0; tries < 400; tries++) {
@@ -1066,7 +1153,8 @@ export class Seasons {
       g.save();
       g.translate(x, y);
       g.scale(s * f.size * 2.1, s * f.size * 2.1);
-      g.rotate(Math.sin(t * 1.3 + f.spin) * 0.08);
+      g.rotate(Math.sin(t * 1.3 + f.spin) * 0.08 + jolt * 0.35 * Math.sin(t * 12 + f.spin) + ringAt(f.sx, f.sy) * 0.3);
+      { const rb = 1 + 0.18 * ringAt(f.sx, f.sy); g.scale(rb, rb); }
       // Two slim leaves behind the flower, pointing down either side, just their tips showing past the petals: broader
       // and grey-green for tulips, straps for daffodils, thin with a pale stripe for crocuses.
       const LEAF = { tulip: ['#5f8f5a', 3.4, 11], daffodil: ['#4f8f3a', 2.4, 12], crocus: ['#3f7f30', 1.5, 11] }[kind];
@@ -1147,6 +1235,17 @@ export class Seasons {
         for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 5 * Math.min(1, o), Math.sin(a) * 5 * Math.min(1, o)); g.stroke(); }
         g.fillStyle = '#f6d23a';
         g.beginPath(); g.arc(0, 0, 1.8, 0, Math.PI * 2); g.fill();
+      }
+      // Catching the shine as it passes: a little four-pointed glint on the petals.
+      const gl = shineAt(f.sx, f.sy) * o;
+      if (gl > 0.05) {
+        g.rotate(-(f.spin + age * 0.1));
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = `rgba(255,255,255,${0.9 * gl})`;
+        g.beginPath();
+        g.moveTo(-6, -8); g.lineTo(-5, -5.5); g.lineTo(-2.5, -4.5); g.lineTo(-5, -3.5); g.lineTo(-6, -1); g.lineTo(-7, -3.5); g.lineTo(-9.5, -4.5); g.lineTo(-7, -5.5);
+        g.closePath(); g.fill();
+        g.globalCompositeOperation = 'source-over';
       }
       g.restore();
     };
@@ -1414,7 +1513,7 @@ export class Seasons {
       const L = st.len * s * grow;
       // A breeze from the left that comes and goes, reaching the stems on the left a moment sooner.
       const bz = breeze(t, bx) * (st.dry ? 0.7 : 1), dr = st.droop || 0;
-      const ang = st.lean + dr + bz * 0.22 - 0.08 + Math.sin(t * 1.7 + st.ph) * 0.045 * (0.4 + bz) + Math.sin(t * 4.3 + st.ph * 3) * 0.018 * bz;
+      const ang = st.lean + dr + bz * 0.22 - 0.08 + Math.sin(t * 1.7 + st.ph) * 0.045 * (0.4 + bz) + Math.sin(t * 4.3 + st.ph * 3) * 0.018 * bz + (st.ground ? 0 : jolt * 0.3 * Math.sin(t * 10 + st.ph) + ringAt(st.sx, st.sy) * 0.25);
 
       const tx = bx + Math.sin(ang) * L, ty = by - Math.cos(ang) * L;
       const cx = bx + Math.sin((ang - dr) * 0.4 + dr * 0.25) * L * 0.5 + st.bend * L * 0.12, cy = by - L * 0.52;
@@ -2411,6 +2510,13 @@ export class Seasons {
     let flakes = [], chunks = [], drops = [], beads = [], wake = [], leaves = [], bats = [], embers = [], trail = [], flowers = [];
     let stems = [], bees = [], flies = [], splashes = [], day = 0, paleSky = 0, shove = 0, shoveV = 0;
     let shakeAt = -99, shakeShed = true;
+    // The star's own moves, now and then (the relief is only played when asked for, from the menu): a hop for now.
+    // jolt is the landing, fading over a couple of seconds, for whatever is on the star to respond to.
+    let tiltV = 0, tiltE = 0;
+    const breathAxis = new T.Vector3(), breathQ = new T.Quaternion(), keyLow = new T.Vector3(), breathH = new T.Vector3();
+    let flipOrder = null, runAt = 0, runNext = 0;
+    let move = null, nextMove = 20, jolt = 0, shineAt = () => 0, ringAt = () => 0;
+    const ripV = new T.Vector3();
     let acc = 0, drift = 0, nextRocket = 0, msgCount = 0, night = 0;
     // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
     let compiling = false, pres = 0, phase = 'alone', phaseEnd = performance.now() + (this.startIn ? 0 : SEQ.FIRST * 1000), seqMode = null, tourAt = 0, pendingPlay = null, tintAt = -1, fadeMats = [];
@@ -2570,7 +2676,7 @@ export class Seasons {
       since = now;
       tintPieces(LOOKS[look].tint ? [LOOKS[look].tint[0], LOOKS[look].tint[1] * pres] : null, LOOKS[look].night ? pres : 0);
       paintStarArt();
-      ev = null; nextEv = 3; evCount = 0; relStart = null; nextRel = 22; shed = false; shakeAt = -99; shakeShed = true;
+      ev = null; nextEv = 3; evCount = 0; relStart = null; nextRel = 22; shed = false; shakeAt = -99; shakeShed = true; move = null; nextMove = 18; jolt = 0;
       chunks = []; drops = []; beads = []; wake = []; trail = []; rockets = []; sparks = []; flashes = []; glyphs = []; embers = []; flowers = [];
       flakes = []; leaves = []; bats = []; stems = []; bees = []; flies = []; splashes = [];
       buildGround(look); buildProps(look); smoke = []; flames = [];
@@ -2654,6 +2760,8 @@ export class Seasons {
       if (m === 'tour') return { look: TOUR[tourAt % TOUR.length], cycle: true, tour: true };
       if (m === 'star') return { look: null };
       if (m.startsWith('ev:')) { const [, lk, name] = m.split(':'); return { look: lk === 'star' ? null : lk, play: name }; }
+      // A scene's events one after another, round and round; for the star, its moves and then its rise.
+      if (m.startsWith('run:')) { const lk = m.slice(4); return { look: lk === 'star' ? null : lk, run: lk }; }
       return { look: m };
     };
     const sequence = (now) => {
@@ -2662,6 +2770,7 @@ export class Seasons {
         // A new choice: fade out what's on show (quickly), then bring in what was asked for.
         const first = seqMode === null;
         seqMode = this.state.mode;
+        runAt = 0; runNext = 0; evCount = 0;
         if (W.play === 'relief') { this.cmd.raise = true; }
         else if (W.play) pendingPlay = W.play;
         if (!first) {
@@ -2674,7 +2783,7 @@ export class Seasons {
       this.lastSeq = now;
       if (phase === 'alone') {
         pres = 0;
-        if (W.look && (now >= phaseEnd || !W.cycle)) {
+        if (W.look && (now >= phaseEnd || !W.cycle) && (!W.cycle || (!move && relStart === null))) {
           if (W.look !== this.state.look) { this.state.look = W.look; this.setState({ look: W.look }); }
           phase = 'in';
         }
@@ -2688,7 +2797,8 @@ export class Seasons {
       } else if (phase === 'hold') {
         pres = 1;
         if (!W.look || W.look !== look) { phase = 'out'; }
-        else if (W.cycle && now >= phaseEnd && !ev) { phase = 'out'; }
+        // (Not while an event, a move or the rise is playing: it waits for them to finish.)
+        else if (W.cycle && now >= phaseEnd && !ev && !move && relStart === null) { phase = 'out'; }
       } else if (phase === 'out') {
         fadeTo(0, this.state.mode === seqMode && W.cycle && W.look === look ? SEQ.FADE : 1.2);
         if (pres <= 0) {
@@ -2736,10 +2846,27 @@ export class Seasons {
         startEvent(t);
       }
       if (ev && t > ev.start + ev.dur) endEvent(t);
-      if (!ev && relStart === null && t >= nextEv && phase === 'hold') startEvent(t);
-      if (!ev && relStart === null && t >= nextRel && t > shakeAt + 2) { relStart = now; shed = false; }
+      const RUN = want().run;
+      if (RUN && !ev && !move && relStart === null && t >= runNext) {
+        if (RUN !== 'star' && phase === 'hold') { startEvent(t); runNext = t + ev.dur + 3; }
+        else if (RUN === 'star' && pres === 0) {
+          const step = STAR_RUN[runAt++ % STAR_RUN.length];
+          if (step === 'relief') { relStart = now; shed = false; runNext = t + LOOP / 1000 + 2; }
+          else { move = { name: step, start: t, dur: MOVE_DUR[step] }; runNext = t + MOVE_DUR[step] + 4; }
+        }
+      }
+      if (!RUN && !ev && !move && relStart === null && t >= nextEv && phase === 'hold') startEvent(t);
+      if (this.cmd.move && !move) { move = { name: this.cmd.move, start: t, dur: MOVE_DUR[this.cmd.move] || 2 }; this.cmd.move = null; }
+      // (Moves only while the scene is fully up or fully gone, never during a fade.)
+      if (!RUN && !ev && !move && relStart === null && t >= nextMove && t > shakeAt + 2 && (phase === 'hold' || (phase === 'alone' && pres === 0))) {
+        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5 }, names = Object.keys(MOVES).filter((m) => m !== this.lastMove);
+        const name = names[Math.floor(Math.random() * names.length)];
+        this.lastMove = name;
+        move = { name, start: t, dur: MOVES[name] };
+      }
+      if (move && t > move.start + move.dur + 2.5) { move = null; nextMove = t + rand(22, 34); nextEv = Math.max(nextEv, t + 3); }
       // The star alone and still: the scene's layers are hidden and the star doesn't move, so draw nothing.
-      const idle = phase === 'alone' && pres === 0 && relStart === null;
+      const idle = phase === 'alone' && pres === 0 && relStart === null && !move;
       if (idle && idleDrawn) { this.raf = requestAnimationFrame(loop); return; }
       idleDrawn = idle;
       // Too slow? Once a scene is up, if the median time between frames (of the last 60) is well over the target
@@ -2773,22 +2900,68 @@ export class Seasons {
         }
       }
       const ms = now - since;
-      hemi.intensity = 0.35 * raised;
-      key.intensity = 1.9 * raised;
+      // Breathe: the relief rises, the star comes towards us and cups, its pieces hinged at the middle like petals, then
+      // settles back. The ripple: a wave, and a smaller one behind it, running out through the paint from the middle.
+      const breath = move && move.name === 'breathe' ? Math.pow(Math.sin(Math.PI * clamp01((t - move.start) / move.dur)), 2) : 0;
+      const ripU = move && move.name === 'ripple' ? clamp01((t - move.start) / move.dur) : null;
+      const ripEnv = ripU === null ? 0 : smooth(ripU / 0.1) * (1 - smooth((ripU - 0.75) / 0.25));
+      raised = Math.max(raised, 0.8 * breath);
+      // For both, the paint's own glow goes down and a low light from the side comes up, so each slope and face shades.
+      // The flip: the arm pieces turn right over about their own length, one after another round the star.
+      const flipU = move && move.name === 'flip' ? (t - move.start) / move.dur : null;
+      const flipEnv = flipU === null ? 0 : envelope(flipU, 0.12, 0.2);
+      // (The flip keeps the paint's own brightness: dimmed for it, the star just looked dark.)
+      const mv = Math.max(breath, ripEnv);
+            hemi.intensity = 0.35 * raised + 0.3 * ripEnv;
+      key.intensity = 1.9 * raised + 3 * ripEnv;
       rim.intensity = 0.7 * raised;
-      scene.environmentIntensity = 0.35 * raised;
+      scene.environmentIntensity = 0.35 * raised + 0.1 * ripEnv;
       const shake = envelope((t - shakeAt) / 1.8, 0.2, 0.45);
       meshes.forEach((p, i) => {
-        p.mats.forEach((m) => { m.emissiveIntensity = 1 - 0.55 * raised; });
+        p.mats.forEach((m) => { m.emissiveIntensity = 1 - Math.max(0.55 * raised, 0.6 * mv); });
         p.walls.forEach((m) => { m.visible = raised > 0.01; m.opacity = smooth(raised * 4); });
         p.mesh.scale.z = Math.max(0.03, raised * (1 + swell * 2.5));
         const jx = Math.sin(t * 47 + i * 1.7) * 5 * shake, jy = Math.cos(t * 53 + i * 2.3) * 4 * shake, apart = k + 0.09 * shake;
         p.mesh.position.set(p.home.x + p.out.x * apart + jx, p.home.y + p.out.y * apart + jy, p.out.z * k);
         p.mesh.rotation.set(p.tumble.x * k, p.tumble.y * k, p.tumble.z * k + Math.sin(t * 41 + i) * 0.035 * shake);
+        if (breath > 0 && i > 0) {
+          // Each arm piece is hinged at the middle of the star like a petal: its outer end swings towards us, so the
+          // star cups, and each arm, facing a different way, takes the light differently.
+          breathAxis.set(-p.out.y, p.out.x, 0).normalize();
+          breathQ.setFromAxisAngle(breathAxis, -0.3 * breath);
+          p.mesh.quaternion.premultiply(breathQ);
+          breathH.set(meshes[0].home.x - p.home.x, meshes[0].home.y - p.home.y, 0);
+          p.mesh.position.add(breathH).sub(breathH.applyQuaternion(breathQ));
+        } else if (breath > 0) p.mesh.position.z += 30 * breath;
+        if (flipU !== null && i > 0) {
+          if (!flipOrder) flipOrder = meshes.map((m, j) => j).filter((j) => j > 0).sort((a, b) => Math.atan2(meshes[b].out.y, meshes[b].out.x) - Math.atan2(meshes[a].out.y, meshes[a].out.x));
+          const u = clamp01((flipU * move.dur - 0.25 - flipOrder.indexOf(i) * 0.3) / 1.0);
+          if (u > 0 && u < 1) {
+            breathAxis.set(p.out.x, p.out.y, 0).normalize();
+            breathQ.setFromAxisAngle(breathAxis, 2 * Math.PI * easeInOut(u));
+            p.mesh.quaternion.premultiply(breathQ);
+            p.mesh.position.z += 60 * Math.sin(Math.PI * u);
+          }
+        }
       });
       root.rotation.y = raised * Math.sin(ms * 0.00045) * 0.38;
       root.rotation.x = raised * (Math.sin(ms * 0.0003) * 0.18 - 0.08);
+      // Tilt: the relief's slow turn and lean, on its own: the star turns one way, through to the other, and settles.
+      tiltV = 0; tiltE = 0;
+      if (move && move.name === 'tilt') {
+        const u = clamp01((t - move.start) / move.dur), env = envelope(u, 0.25, 0.3);
+        tiltE = env;
+        const ry = env * Math.sin(2 * Math.PI * u) * 0.34;
+        tiltV = (ry - (this.lastRy || 0)) / Math.max(dt, 0.001);
+        this.lastRy = ry;
+        root.rotation.y += ry;
+        root.rotation.x += env * (Math.sin(Math.PI * u) * 0.12 - 0.05);
+      } else this.lastRy = 0;
       key.position.set(Math.sin(ms * 0.0005) * 1000, 420 + Math.cos(ms * 0.00035) * 160, 380);
+      if (mv > 0) key.position.lerp(keyLow.set(-1000, 520, 300), smooth(mv * 1.5));
+      // (The wave's slopes self-shadow in streaks at that low angle without a little more bias.)
+      key.shadow.bias = -0.0004 - 0.0016 * ripEnv;
+      key.shadow.normalBias = 1.5 + 2.5 * ripEnv;
       const gust = on('gust');
       U.uTime.value = t;
       U.uWind.value = 0;
@@ -2797,9 +2970,43 @@ export class Seasons {
         shoveV += ((push - shove) * 26 - shoveV * 5.5) * Math.min(dt, 0.05);
         shove += shoveV * Math.min(dt, 0.05);
       }
-      root.rotation.z = -0.012 * gust - 0.00025 * shoveV;
+      // The hop: a dip, a spring up (stretching a touch), a squashed landing and a wobble as it settles.
+      let hopY = 0, sqY = 0, wob = 0;
+      jolt = 0;
+      if (move && move.name === 'hop') {
+        const u = (t - move.start) / move.dur, land = 0.58;
+        if (u < 0.18) { const v = smooth(u / 0.18); hopY = -9 * v; sqY = -0.035 * v; }
+        else if (u < land) { const v = (u - 0.18) / (land - 0.18); hopY = 36 * Math.sin(Math.PI * v) - 9 * (1 - v) * (1 - v); sqY = 0.025 * Math.sin(Math.PI * v); }
+        else {
+          const a = (t - move.start - land * move.dur);
+          sqY = -0.05 * Math.exp(-a * 9) * Math.cos(a * 22);
+          hopY = -5 * Math.exp(-a * 8) * Math.abs(Math.sin(a * 14));
+          wob = 0.035 * Math.exp(-a * 3.2) * Math.sin(a * 11);
+          jolt = Math.exp(-a * 2.2);
+        }
+      }
+      root.rotation.z = -0.012 * gust - 0.00025 * shoveV + wob;
       root.position.x = shove;
+      root.position.y = hopY;
+      // (Breathing in, the whole star also comes a little towards us.)
+      root.position.z = 90 * breath;
+      root.scale.set(1 - sqY * 0.6, 1 + sqY, 1);
+      hatRoot.scale.copy(root.scale);
+      root.updateMatrixWorld(true);
       U.uHaze.value = 0;
+      // The ripple: a ring running out from the middle of the star to its tips, pushing the paint outward as it passes.
+      // ringAt(x, y) is how much of it is on a point of the star (in star pixels) now.
+      const ripR = ripU === null ? null : -40 + 720 * ripU;
+      const ripA = ripEnv;
+      ringAt = (x, y) => (ripR === null ? 0 : ripA * Math.exp(-(((Math.hypot(x - 397, y - 400) - ripR) / 70) ** 2)));
+      {
+        const m0 = meshes[0];
+        ripV.set(397 - m0.cx, m0.cy - 400, 0).applyMatrix4(m0.mesh.matrixWorld);
+        U.uRipC.value.set(ripV.x, ripV.y);
+        U.uRip.value = ripR === null ? -999 : ripR;
+        U.uRipA.value = ripA;
+        U.uScaleZ.value = meshes[1].mesh.scale.z;
+      }
 
       // Hats follow the top point, standing on its paint.
       hatRoot.rotation.copy(root.rotation);
@@ -2975,8 +3182,19 @@ export class Seasons {
         trail = trail.filter((p) => p.age < p.life);
       }
 
+      if (breath > 0.01) {
+        // A soft light behind the star, showing through the gaps as the pieces part.
+        const [cx, cy] = proj(0, 397, 400, 0), R = 330 * s;
+        const lg = bc.createRadialGradient(cx, cy, 0, cx, cy, R);
+        lg.addColorStop(0, `rgba(255,250,235,${0.75 * breath})`);
+        lg.addColorStop(0.6, `rgba(255,245,225,${0.35 * breath})`);
+        lg.addColorStop(1, 'rgba(255,245,225,0)');
+        bc.fillStyle = lg;
+        bc.fillRect(cx - R, cy - R, R * 2, R * 2);
+      }
       // ---- Frosted glass: blur what is behind the star, inside its pieces (fades out as the pieces lift away).
-      const frost = (1 - raised) * (1 - Math.min(1, k * 4));
+      // (Also out while the star turns: its flat outline can't follow the turn's perspective.)
+      const frost = (1 - raised) * (1 - Math.min(1, k * 4)) * (1 - smooth(tiltE * 3)) * (1 - smooth(Math.max(mv, flipEnv) * 3));
       // (Not while the scene is faded out: the back layer is hidden then.)
       if (frost > 0.02 && pres > 0.01) {
         const blurNow = Q === 2 || frame % 3 === 0 || !this.frostCv;
@@ -2994,7 +3212,9 @@ export class Seasons {
           fcv.dataset.fresh = '1';
         }
         bc.save();
-        bc.setTransform(dpr * s, 0, 0, dpr * s, dpr * (X(0) + shove * s), dpr * Y(0));
+        // The outline follows the star wherever it is (pushed by a gust, hopping, tilting): mapped through the centre piece.
+        const [ox, oy] = proj(0, 0, 0, 0), [ax, ay] = proj(0, 100, 0, 0), [bx2, by2] = proj(0, 0, 100, 0);
+        bc.setTransform(dpr * (ax - ox) / 100, dpr * (ay - oy) / 100, dpr * (bx2 - ox) / 100, dpr * (by2 - oy) / 100, dpr * ox, dpr * oy);
         bc.clip(this.starPath);
         bc.setTransform(1, 0, 0, 1, 0, 0);
         bc.globalAlpha = frost;
@@ -3015,7 +3235,7 @@ export class Seasons {
       }
 
       // ---- The relief and hats.
-      if (Q < 2 && (frame % (Q === 1 ? 3 : 6) === 0 || relStart !== null)) renderer.shadowMap.needsUpdate = true;
+      if (Q < 2 && (frame % (Q === 1 ? 3 : 6) === 0 || relStart !== null || move)) renderer.shadowMap.needsUpdate = true;
       renderer.clear();
       renderer.render(scene, camera);
       renderer.render(hatScene, camera);
@@ -3025,6 +3245,27 @@ export class Seasons {
       // ---- In front of the star.
       fc.setTransform(dpr, 0, 0, dpr, 0, 0);
       fc.clearRect(0, 0, w, h);
+      // The shine: a soft band of light sweeping across the star's glass, top left to bottom right. shineAt(x, y) is how
+      // much of it is on a point of the star (in star pixels) now, for what is on the star to catch it.
+      const shineC = move && move.name === 'shine' ? -0.25 + 1.5 * easeInOut((t - move.start) / move.dur) : null;
+      shineAt = (x, y) => (shineC === null ? 0 : Math.exp(-((((x + y) / (SW + SH) - shineC) / 0.07) ** 2)));
+      if (shineC !== null && shineC < 1.3) {
+        if (!this.starPath) { this.starPath = new Path2D(); PIECES.forEach(([d]) => this.starPath.addPath(new Path2D(d))); }
+        const [ox, oy] = proj(0, 0, 0, 0), [ax, ay] = proj(0, 100, 0, 0), [bx2, by2] = proj(0, 0, 100, 0);
+        fc.save();
+        fc.transform((ax - ox) / 100, (ay - oy) / 100, (bx2 - ox) / 100, (by2 - oy) / 100, ox, oy);
+        fc.clip(this.starPath);
+        const c = shineC * (SW + SH), band = fc.createLinearGradient(c / 2 - 80, c / 2 - 80, c / 2 + 80, c / 2 + 80);
+        band.addColorStop(0, 'rgba(255,255,255,0)');
+        band.addColorStop(0.35, 'rgba(255,255,255,0.3)');
+        band.addColorStop(0.5, 'rgba(255,255,255,0.75)');
+        band.addColorStop(0.65, 'rgba(255,255,255,0.3)');
+        band.addColorStop(1, 'rgba(255,255,255,0)');
+        fc.globalCompositeOperation = 'lighter';
+        fc.fillStyle = band;
+        fc.fillRect(0, 0, SW, SH);
+        fc.restore();
+      }
       const snowy = look === 'winter' || look === 'christmas' || look === 'newyear';
       const blizzard = on('blizzard');
 
@@ -3032,6 +3273,17 @@ export class Seasons {
         // Snow builds up, faster in a blizzard, which also drives it onto the slopes that face the wind.
         acc = Math.min(1, acc + dt * (0.018 + 0.11 * blizzard));
         drift = Math.min(1, drift + dt * 0.16 * blizzard);
+        if (jolt > 0.95 && !this.hopShedDone) {
+          // A hop's landing knocks some of the snow off.
+          this.hopShedDone = true;
+          caps.forEach((c) => c.pts.forEach((p, i) => {
+            if (i % 3 || p.w < 0.25 || Math.random() < 0.4) return;
+            const [x, y] = proj(c.k, p.x, p.y, 22);
+            chunks.push({ x, y, vx: rand(-30, 30), vy: rand(-60, 0), r: rand(1.5, 3) * (0.6 + acc) });
+          }));
+          acc *= 0.6; drift *= 0.6;
+        }
+        if (jolt < 0.5) this.hopShedDone = false;
         if ((k > 0.05 && !shed) || (shake > 0.6 && !shakeShed)) {
           // The star throws its snow off as it flies apart, or shakes it off after a blizzard.
           if (k > 0.05) shed = true; else shakeShed = true;
@@ -3267,15 +3519,15 @@ export class Seasons {
         pts.forEach((p, i) => {
           if (!p.bulb) return;
           const [x, y] = sp[i];
-          const b = mix > 0 ? pat(cur, p) * (1 - mix) + pat(nxt, p) * mix : pat(cur, p);
+          const b = Math.min(1.35, (mix > 0 ? pat(cur, p) * (1 - mix) + pat(nxt, p) * mix : pat(cur, p)) + 0.6 * shineAt(p.x, p.y) + 0.7 * ringAt(p.x, p.y));
           const art = this.bulbArt[p.n % this.bulbArt.length];
           fc.save();
           fc.translate(x, y);
-          fc.rotate(p.a + Math.sin(t * 1.3 + p.ph) * 0.08);
+          fc.rotate(p.a + Math.sin(t * 1.3 + p.ph) * 0.08 + jolt * 0.55 * Math.sin(t * 9 + p.ph) + ringAt(p.x, p.y) * 0.5 * Math.sin(t * 10 + p.ph) - tiltV * 0.5);
           fc.scale(1.15, 1.15);
           fc.globalCompositeOperation = 'lighter';
           fc.globalAlpha = Math.min(1, 1.15 * b * b);
-          fc.drawImage(art.glow, -20, -11, 40, 40);
+          { const gs = 1 + 0.8 * Math.max(0, b - 1); fc.drawImage(art.glow, -20 * gs, -11 * gs, 40 * gs, 40 * gs); }
           fc.globalCompositeOperation = 'source-over';
           fc.globalAlpha = 1;
           fc.drawImage(art.bulb, -4, 0, 8, 14);
@@ -3654,6 +3906,11 @@ export class Seasons {
         const target = 12 + 26 * gust, wind = 10 + 540 * gust;
         while (leaves.length < target) leaves.push(leaf(false, gust > 0.2 && Math.random() < 0.7));
         const segs = gust < 0.1 ? caps.filter((c) => c.flat > 0.35).map((c) => [...proj(c.k, c.a[0], c.a[1], 22), ...proj(c.k, c.b[0], c.b[1], 22)]) : [];
+        if (jolt > 0.95 && !this.hopLeaves) {
+          this.hopLeaves = true;
+          leaves.forEach((p) => { if (p.rest > 0 && !p.ground && Math.random() < 0.7) { p.rest = 0; p.sticky = false; p.vx = rand(-30, 40); p.vy = -rand(20, 60); } });
+        }
+        if (jolt < 0.5) this.hopLeaves = false;
         leaves.forEach((p) => {
           if (p.rest > 0) {
             if (gust < 0.1) p.held = undefined;
@@ -3750,4 +4007,4 @@ export class Seasons {
   }
 }
 
-export { LOOKS, EVENTS, YEAR_ORDER, lookFor };
+export { LOOKS, EVENTS, YEAR_ORDER, lookFor, runLabel };

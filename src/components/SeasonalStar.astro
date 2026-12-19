@@ -4,18 +4,16 @@
 // once it has drawn. The star is alone at first, then the date's scene fades in, stays a while and fades out again.
 // The menu at the bottom right shows the other scenes and events out of season, or a tour of them all.
 import IdleStar from './IdleStar.astro';
-import { LOOKS, EVENTS, YEAR_ORDER } from '../scripts/seasons.js';
+import { LOOKS, YEAR_ORDER, runLabel } from '../scripts/seasons.js';
 
 type Look = { label: string; events: string[] };
 // Through the year, from New Year to Christmas.
 const looks = YEAR_ORDER.map((id) => [id, (LOOKS as Record<string, Look>)[id]] as const);
-const events = EVENTS as unknown as Record<string, [string, number]>;
 const scenes = looks.map(([id, l]) => ({ id, label: l.label }));
+// Each scene's events one after another (round and round), and the star's own moves.
 const moments = [
-    { id: 'ev:star:relief', label: 'The star rising and flying apart' },
-    ...looks.flatMap(([id, l]) =>
-        l.events.map((e) => ({ id: `ev:${id}:${e}`, label: `${l.label}: the ${events[e][0]}` })),
-    ),
+    { id: 'run:star', ...runLabel('star') },
+    ...looks.map(([id]) => ({ id: `run:${id}`, ...runLabel(id) })),
 ];
 ---
 
@@ -60,8 +58,9 @@ const moments = [
             ))}
             <h4>Events</h4>
             {moments.map((m) => (
-                <button type="button" data-select={m.id} aria-pressed="false">
-                    {m.label}
+                <button type="button" data-select={m.id} data-label={m.bar} aria-pressed="false">
+                    {m.title}
+                    <span class="sub">{m.sub}</span>
                 </button>
             ))}
         </div>
@@ -117,7 +116,8 @@ const moments = [
         const label = (look?: string) => {
             if (mode === 'auto') return today;
             if (mode === 'tour') return `Tour: ${looks[look ?? 'winter'].label}`;
-            return items.find((b) => b.dataset.select === mode)?.textContent?.trim() ?? '';
+            const b = items.find((i) => i.dataset.select === mode);
+            return b?.dataset.label ?? b?.textContent?.trim() ?? '';
         };
 
         const run = (startIn: boolean) => {
@@ -355,6 +355,14 @@ const moments = [
             font-size: 0.68rem;
             letter-spacing: 0.12em;
             text-transform: uppercase;
+        }
+
+        & .sub {
+            display: block;
+            color: #6b7a88;
+            font-weight: 400;
+            font-size: 0.75rem;
+            line-height: 1.35;
         }
 
         & button {
