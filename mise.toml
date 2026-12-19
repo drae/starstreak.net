@@ -4,5 +4,5 @@ _.path = ["node_modules/.bin"]
 
 [tools]
 delta = "latest"
-node  = "24.16.0"
+node  = "26.15.1"
 pnpm  = "10.5.2"
