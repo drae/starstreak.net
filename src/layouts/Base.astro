@@ -3,9 +3,11 @@ import '../styles/global.css';
 
 interface Props {
     title?: string;
+    /** Keep the page out of search engines (personal pages). */
+    noindex?: boolean;
 }
 
-const { title = 'starstreak.net | Home is where the star is (tm)' } = Astro.props;
+const { title = 'starstreak.net | Home is where the star is (tm)', noindex = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -14,6 +16,7 @@ const { title = 'starstreak.net | Home is where the star is (tm)' } = Astro.prop
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
+        {noindex && <meta name="robots" content="noindex" />}
         <link rel="icon" type="image/png" href="/favicon.png" />
         <link rel="apple-touch-icon" href="/favicon.png" />
     </head>

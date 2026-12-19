@@ -1,0 +1,196 @@
+---
+// A Christmas card: a big tree in the snow under a greeting that arches over it, signed along the bottom. Every 15
+// seconds it turns from day to night or back: at night the greeting changes to the New Year and fireworks go up behind
+// the tree. The scene is drawn by
+// scripts/john.ts; the greeting is real text on two arcs, laid out to fit the screen by the same script.
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Merry Christmas | starstreak.net" noindex>
+    <main class="card">
+        <canvas class="scene" aria-hidden="true"></canvas>
+        <svg class="greeting" aria-hidden="true">
+            <defs>
+                <path id="arc-small" d=""></path>
+                <path id="arc-big" d=""></path>
+                <path id="sig-small" d=""></path>
+                <path id="sig-big" d=""></path>
+            </defs>
+            <g class="msg xmas">
+                <text class="small">
+                    <textPath href="#arc-small" startOffset="50%">
+                        Wishing you a very
+                    </textPath>
+                </text>
+                <text class="big">
+                    <textPath href="#arc-big" startOffset="50%">
+                        Merry Christmas
+                    </textPath>
+                </text>
+            </g>
+            <g class="msg ny">
+                <text class="small">
+                    <textPath href="#arc-small" startOffset="50%">
+                        and a
+                    </textPath>
+                </text>
+                <text class="big">
+                    <textPath href="#arc-big" startOffset="50%">
+                        Happy New Year!
+                    </textPath>
+                </text>
+            </g>
+            <g class="sig">
+                <text class="small">
+                    <textPath href="#sig-small" startOffset="50%">
+                        Best Wishes
+                    </textPath>
+                </text>
+                <text class="names">
+                    <textPath href="#sig-big" startOffset="50%">
+                        John and Danny
+                    </textPath>
+                </text>
+            </g>
+        </svg>
+        <h1 class="sr-only">Wishing you a very Merry Christmas and a Happy New Year! Best Wishes, John and Danny</h1>
+    </main>
+</Base>
+
+<style>
+    .card {
+        position: relative;
+        background: #e9eef3;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+    }
+
+    .scene,
+    .greeting {
+        display: block;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    .greeting {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .greeting.is-laid-out {
+        visibility: visible;
+    }
+
+    .greeting text {
+        paint-order: stroke;
+        transition:
+            fill 3s ease,
+            stroke 3s ease;
+        stroke-linejoin: round;
+        text-anchor: middle;
+    }
+
+    .greeting .small {
+        fill: #1f3d2a;
+        stroke: rgba(255, 255, 255, 0.75);
+        font-style: italic;
+        font-weight: 400;
+    }
+
+    /* The names match the big line: red with Merry Christmas by day, gold with Happy New Year by night. */
+    .greeting .big,
+    .greeting .names {
+        fill: #a8102a;
+        stroke: rgba(255, 255, 255, 0.85);
+        font-style: italic;
+        font-weight: 700;
+    }
+
+    .msg {
+        transition: opacity 1.8s ease;
+    }
+
+    .msg.ny {
+        opacity: 0;
+    }
+
+    .card.is-night .small {
+        fill: #eef2ff;
+        stroke: rgba(8, 14, 40, 0.55);
+    }
+
+    .card.is-night .big,
+    .card.is-night .names {
+        fill: #ffd57e;
+        stroke: rgba(8, 14, 40, 0.55);
+    }
+
+    .card.is-night .msg.xmas {
+        opacity: 0;
+    }
+
+    .card.is-night .msg.ny {
+        opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .greeting text,
+        .msg {
+            transition: none;
+        }
+    }
+
+    .sr-only {
+        position: absolute;
+        clip-path: inset(50%);
+        margin: -1px;
+        border: 0;
+        padding: 0;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+</style>
+
+<script>
+    import { FONT, startJohn } from '../scripts/john';
+
+    const card = document.querySelector<HTMLElement>('.card')!;
+    const svg = card.querySelector<SVGSVGElement>('.greeting')!;
+    svg.style.fontFamily = FONT;
+
+    // Arcs left to right, so text along them stands upright: over the top (text on the outside of the curve) or under
+    // the bottom (text on the inside).
+    const arc = (cx: number, cy: number, r: number, under = false) =>
+        `M${cx - r},${cy} A${r},${r} 0 0 ${under ? 0 : 1} ${cx + r},${cy}`;
+    const size = (sel: string, px: number, stroke: number) =>
+        svg.querySelectorAll(sel).forEach((t) => {
+            t.setAttribute('font-size', `${px}`);
+            t.setAttribute('stroke-width', `${px * stroke}`);
+        });
+
+    startJohn({
+        canvas: card.querySelector<HTMLCanvasElement>('.scene')!,
+        still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        onLayout: (greet, sig, w, h) => {
+            svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+            svg.querySelector('#arc-small')!.setAttribute('d', arc(w / 2, greet.cy, greet.rSmall));
+            svg.querySelector('#arc-big')!.setAttribute('d', arc(w / 2, greet.cy, greet.rBig));
+            svg.querySelector('#sig-small')!.setAttribute('d', arc(w / 2, sig.cy, sig.rSmall, true));
+            svg.querySelector('#sig-big')!.setAttribute('d', arc(w / 2, sig.cy, sig.rBig, true));
+            size('.msg .small', greet.small, 0.09);
+            size('.msg .big', greet.big, 0.07);
+            size('.sig .small', sig.small, 0.09);
+            size('.sig .names', sig.big, 0.08);
+            svg.classList.add('is-laid-out');
+        },
+        onPhase: (night) => {
+            card.classList.toggle('is-night', night);
+        },
+    });
+</script>
