@@ -295,7 +295,9 @@ function layout(w: number, h: number, measure: (text: string, size: number) => n
             below();
         }
         const hw = Math.min((hem - top) * 0.5, maxHw);
-        const rx = Math.min(w * 0.48, hw * 1.75);
+        // On a narrow screen the presents reach almost from side to side, so the snow runs out past the edges, and
+        // deeper with it, or it shows as a thin plate under them.
+        const rx = Math.min(w * (portrait ? 0.64 : 0.48), hw * 1.75);
         return {
             w,
             h,
