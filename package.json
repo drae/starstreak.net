@@ -3,7 +3,7 @@
     "type": "module",
     "version": "2.0.0",
     "private": true,
-    "packageManager": "pnpm@10.5.2",
+    "packageManager": "pnpm@12.30.1",
     "scripts": {
         "dev": "astro dev",
         "start": "astro dev",
@@ -15,13 +15,6 @@
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "deploy": "astro build && wrangler deploy"
-    },
-    "pnpm": {
-        "onlyBuiltDependencies": [
-            "esbuild",
-            "sharp",
-            "workerd"
-        ]
     },
     "dependencies": {
         "astro": "^7.5.1",

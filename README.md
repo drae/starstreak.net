@@ -6,26 +6,47 @@ A static [Astro](https://astro.build/) site served by Cloudflare Workers as stat
 
 ## Tooling
 
-Node, pnpm and wrangler are pinned in `mise.toml`, so with [mise](https://mise.jdx.dev/) you get the right versions
-automatically. Cloudflare's build image doesn't read `mise.toml`, so the Node version is also in `.node-version`: keep
-the two in step.
+Node is pinned in `.node-version` and pnpm in `package.json` (`packageManager`), which is what Cloudflare builds
+with. `mise.toml` reads the same Node version and pins pnpm to match, so with [mise](https://mise.jdx.dev/) you get the
+right versions automatically. It also puts `node_modules/.bin` on the path, so the project's own CLIs (`wrangler`,
+`astro`) run by name. pnpm's own settings, such as which packages may run install scripts, are in
+`pnpm-workspace.yaml`. pnpm refuses packages published less than a day ago, so a fresh release may need a day before it
+installs.
 
 - `pnpm install`, then `pnpm dev` for the dev server.
 - `pnpm build` type checks (`astro check`) and builds into `dist/`.
 - `pnpm preview` builds and serves the result with `wrangler dev`, as Cloudflare will serve it.
 - `pnpm lint`, `pnpm format` and `pnpm format:check`.
 
+Renovate (`.github/renovate.json5`) groups minor and patch updates into one PR, and merges dev tool updates by itself
+once the Checks workflow (build, lint, format check) passes on the PR. Breaking updates of the key packages (Node, pnpm,
+Astro, three, TypeScript and ESLint, wrangler) come as draft PRs with what to check before merging.
+
 ## The star
 
-`src/components/IdleStar.astro` draws the star as six pieces of the splash image (`public/splash.jpg`), each clipped to
-one part of the logo, so it can animate them. Every 20 to 60 seconds it plays one of five animations: a shooting star,
-the paint swirling inside the outline, the points bursting apart, a paint drip, or sparkles. Nothing plays while the
-tab is hidden or for visitors who ask for reduced motion. Add `#idle-demo` to the URL to see them every few seconds.
+`src/components/SeasonalStar.astro` puts the star in a scene for the date: one for each season, and others for Easter,
+Halloween, Bonfire Night, Christmas, Midwinter, New Year, Midsummer and St David's, St Patrick's, St George's and St
+Andrew's days. The star shows on its own first, then the scene fades in, stays a minute and a half, fades out and comes
+back after a rest. Now and then the star does something by itself: it tilts, breathes, ripples, flips its arms, taps
+them round or passes them round clockwise, and whatever is on it responds. The small menu at the bottom right shows the
+other scenes out of season, a single scene's events or the star's moves one after another, or a tour of them all.
+
+The scenes are drawn by `src/scripts/seasons.js`, a three.js engine that loads after the page first paints and takes
+over once it has drawn. It is not edited by hand: it is generated from the Seasons board (a claude.ai artifact) by
+`scripts/port-seasons.py`, as the comment at the top of that script says. Phones and small machines start at a lighter
+quality, and the engine drops a level itself if frames are slow. `?q=high`, `?q=mid` or `?q=low` fixes the level, and
+the console says which one runs and why.
+
+`src/components/IdleStar.astro` is the plain SVG star underneath: six pieces of the splash image (`public/splash.jpg`),
+each clipped to one part of the logo. It is what visitors see who ask for reduced motion or have no WebGL, and every 20
+to 60 seconds it plays one of five animations: a shooting star, the paint swirling inside the outline, the points
+bursting apart, a paint drip, or sparkles. Nothing plays while the tab is hidden or for visitors who ask for reduced
+motion. Add `#idle-demo` to the URL to see them every few seconds.
 
 The images in `public/` other than the splash are linked to from elsewhere, so keep their names.
 
 ## Deployment
 
-`wrangler.jsonc` holds the Worker's settings. Cloudflare builds and deploys on every push to `master` (Workers Builds,
+`wrangler.jsonc` holds the Worker's settings. Cloudflare builds and deploys on every push to `main` (Workers Builds,
 connected to this repository): build command `pnpm build`, deploy command `pnpm exec wrangler deploy`. `pnpm run deploy`
 (not `pnpm deploy`, which is a pnpm command of its own) does the same by hand.
