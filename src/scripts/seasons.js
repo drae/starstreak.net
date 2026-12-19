@@ -41,7 +41,7 @@ const LOOKS = {
   spring: { label: 'Spring', kind: 'season', tint: ['#3fbf8f', 0.22], events: ['shower'], when: 'On the site: March to May', alt: 'Daffodils, tulips and crocuses opening on the star above a light patch of grass with a clump of daffodils and crocuses, and a cloud that gathers over it and rains gently, the drops running down the paint' },
   summer: { label: 'Summer', kind: 'season', events: ['butterfly'], when: 'On the site: June to August', alt: 'The star under a summer sky with the sun at the top right, small flowers on the star and tall flowers in long grass below, all swaying in a breeze, bees visiting them, and now and then butterflies landing' },
   autumn: { label: 'Autumn', kind: 'season', events: ['gust'], when: 'On the site: September to November', alt: 'Leaves falling on the star and the short grass below, where the flowers are dying back, and gusts that blow them off and ripple the paint' },
-  newyear: { label: 'New Year', kind: 'occasion', night: true, events: ['message'], when: 'On the site: 31 December and 1 January', alt: 'The star at night over snowy ground, with fireworks bursting into the digits of the new year in an arc over its top' },
+  newyear: { label: 'New Year', kind: 'occasion', night: true, events: ['message'], when: 'On the site: 31 December and 1 January', alt: 'The star at night over snowy ground, where a snowman in a party hat blows a party blower, with fireworks bursting into the digits of the new year in an arc over its top' },
   easter: { label: 'Easter', kind: 'occasion', tint: ['#b98cff', 0.18], events: ['wiggle'], when: 'On the site: Good Friday to Easter Monday, worked out each year', alt: 'The star with bunny ears, and two painted eggs in the grass below' },
   halloween: { label: 'Halloween', kind: 'occasion', night: true, events: ['witch'], when: 'On the site: 31 October', alt: 'The star at dusk under a moon and wispy clouds, with bats, glowing pumpkins in the grass below, and a witch flying past on a broom' },
   bonfire: { label: 'Bonfire Night', kind: 'occasion', night: true, events: ['finale'], when: 'On the site: 5 November', alt: 'The star at night above a bonfire, with fireworks and embers rising' },
@@ -735,9 +735,9 @@ export class Seasons {
       return grp;
     };
 
-    const makeSnowman = () => {
+    const makeSnowman = (party = false) => {
       // Hand-made: three balls not quite stacked straight, the whole thing leaning a little,
-      // twig arms at odd angles, and a battered top hat.
+      // twig arms at odd angles, and a battered top hat (at New Year, a party hat and a blower instead).
       const grp = new T.Group(), body = new T.Group();
       grp.add(body);
       body.rotation.set(0.03, -0.22, 0.13);
@@ -789,6 +789,43 @@ export class Seasons {
       tail.geometry.translate(0, -20, 0);
       tail.position.set(10, -r3 * 0.95, r3 * 0.68);
       head.add(scarf, tail);
+      if (party) {
+        // A striped party hat at a jaunty angle, with a pompom, and a party blower unrolled from the corner of his mouth.
+        const stripes = canvasTex(256, 256, (g, cw, ch) => {
+          g.fillStyle = '#f2c230'; g.fillRect(0, 0, cw, ch);
+          g.fillStyle = '#d6336c';
+          for (let i = -4; i < 8; i++) { g.beginPath(); g.moveTo(i * 48, 0); g.lineTo(i * 48 + 24, 0); g.lineTo(i * 48 + 24 + 90, ch); g.lineTo(i * 48 + 90, ch); g.fill(); }
+          g.fillStyle = '#ffffff';
+          for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((i * 71) % cw, (i * 113) % ch, 5, 0, Math.PI * 2); g.fill(); }
+        });
+        const hat = new T.Group();
+        const cone = new T.Mesh(new T.ConeGeometry(17, 48, 36, 1, true), std(0xffffff, { map: stripes, roughness: 0.6, side: T.DoubleSide }));
+        cone.position.y = 24;
+        const pom = new T.Mesh(fluff(new T.SphereGeometry(6.5, 16, 12), 1), std(0xf4f1ea, { roughness: 1 }));
+        pom.position.y = 49;
+        const trim = new T.Mesh(new T.TorusGeometry(17, 2.6, 8, 32), std(0x3a7de0, { roughness: 0.8 }));
+        trim.rotation.x = Math.PI / 2;
+        hat.add(cone, pom, trim);
+        hat.position.set(-2, r3 * 0.72, 0);
+        hat.rotation.set(-0.12, 0, 0.32);
+        head.add(hat);
+        const blower = new T.Group();
+        const mouthpiece = new T.Mesh(new T.CylinderGeometry(2.2, 2.2, 10, 10), std(0x3a7de0, { roughness: 0.6 }));
+        mouthpiece.rotation.z = Math.PI / 2;
+        mouthpiece.position.x = -5;
+        const paper = new T.Mesh(new T.BoxGeometry(32, 8, 1.2), std(0xffffff, { map: stripes, roughness: 0.6 }));
+        paper.position.x = -26;
+        const tassel = new T.Mesh(new T.ConeGeometry(3.5, 9, 8), std(0xd6336c, { roughness: 0.8 }));
+        tassel.rotation.z = Math.PI / 2;
+        tassel.position.x = -46;
+        blower.add(mouthpiece, paper, tassel);
+        blower.position.set(-6, -8, r3 * 0.95);
+        blower.rotation.set(0, 0.35, 0.22);
+        head.add(blower);
+        grp.scale.setScalar(1.22);
+        grp.userData.tail = tail;
+        return grp;
+      }
       // The top hat, tipped back and to one side.
       const felt = std(0x1c1c22, { roughness: 0.75 });
       const hat = new T.Group();
@@ -906,6 +943,7 @@ export class Seasons {
       // Sticking out of the drift on the right: its foot is buried.
       if (lk === 'christmas') { const tree = bake(makeSapling()); tree.scale.setScalar(2.1); tree.rotation.y = -0.4; place(tree, 800, 0.12, 0, 4); }
       if (lk === 'winter') place(makeSnowman(), 25, 0.15, 42);
+      if (lk === 'newyear') place(makeSnowman(true), 25, 0.15, 42);
       // On Boxing Day the presents have been opened.
       const boxing = new Date().getMonth() === 11 && new Date().getDate() === 26;
       if (lk === 'christmas' && !boxing) PRESENT_SET.forEach(([x, dep, spec, rot, on]) => {
@@ -2371,7 +2409,7 @@ export class Seasons {
     // ---- State for the current look.
     let look = null, since = 0, last = performance.now(), ev = null, nextEv = 0, evCount = 0, relStart = null, nextRel = 0, shed = false;
     let flakes = [], chunks = [], drops = [], beads = [], wake = [], leaves = [], bats = [], embers = [], trail = [], flowers = [];
-    let stems = [], bees = [], flies = [], splashes = [], day = 0, shove = 0, shoveV = 0;
+    let stems = [], bees = [], flies = [], splashes = [], day = 0, paleSky = 0, shove = 0, shoveV = 0;
     let shakeAt = -99, shakeShed = true;
     let acc = 0, drift = 0, nextRocket = 0, msgCount = 0, night = 0;
     // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
@@ -2821,6 +2859,21 @@ export class Seasons {
           bc.drawImage(c.img, c.x, c.y, c.img.width / dpr, c.img.height / dpr);
         });
         bc.globalAlpha = 1;
+      }
+      // Daytime skies: spring a paler, softer blue than summer's; autumn a muted grey-blue, warming a little towards the
+      // ground; winter (and Christmas) a cold, overcast blue-grey, lightening towards the snow. Each fades with its scene.
+      const PALE = { spring: ['#9fc6e6', '#c4def0', '#e6eff0', '#eef0e2'], easter: ['#9fc6e6', '#c4def0', '#e6eff0', '#eef0e2'], autumn: ['#aebccb', '#cbd4dc', '#e3e2dc', '#ece4d4'],
+        winter: ['#bccad8', '#d5dee7', '#e9eef3', '#f2f5f8'], christmas: ['#bccad8', '#d5dee7', '#e9eef3', '#f2f5f8'] };
+      if (PALE[look]) this.paleStops = PALE[look];
+      paleSky += ((PALE[look] ? 1 : 0) - paleSky) * Math.min(1, dt * 3);
+      if (paleSky > 0.01 && this.paleStops) {
+        bc.save();
+        bc.globalAlpha = paleSky;
+        const gr = bc.createLinearGradient(0, 0, 0, h), [c0, c1, c2, c3] = this.paleStops;
+        gr.addColorStop(0, c0); gr.addColorStop(0.5, c1); gr.addColorStop(0.82, c2); gr.addColorStop(1, c3);
+        bc.fillStyle = gr;
+        bc.fillRect(0, 0, w, h);
+        bc.restore();
       }
       day += ((look === 'summer' ? 1 : 0) - day) * Math.min(1, dt * 3);
       if (day > 0.01) {
