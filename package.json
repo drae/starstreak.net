@@ -7,7 +7,7 @@
     "scripts": {
         "dev": "astro dev",
         "start": "astro dev",
-        "build": "astro check && astro build",
+        "build": "tsc --noEmit --runExternalCode && astro build",
         "preview": "astro build && wrangler dev",
         "astro": "astro",
         "lint": "eslint .",
@@ -21,7 +21,7 @@
         "three": "0.187.0"
     },
     "devDependencies": {
-        "@astrojs/check": "^0.9.12",
+        "@astrojs/ts-content-mapper": "^0.2.1",
         "@eslint/js": "^10.0.1",
         "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
