@@ -58,16 +58,23 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <style>
+    /* Fixed to the screen rather than sized in vh, so nothing scrolls and a phone's toolbar never resizes it. */
     .card {
-        position: relative;
+        position: fixed;
+        inset: 0;
         background: #e9eef3;
-        width: 100%;
-        height: 100vh;
-        height: 100dvh;
         overflow: hidden;
+        overscroll-behavior: none;
     }
 
-    .scene,
+    /* The canvas is given its size in px when it is drawn (see john.ts). */
+    .scene {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+
     .greeting {
         display: block;
         position: absolute;
@@ -154,6 +161,14 @@ import Base from '../layouts/Base.astro';
         height: 1px;
         overflow: hidden;
         white-space: nowrap;
+    }
+</style>
+
+<style is:global>
+    html,
+    body {
+        overflow: hidden;
+        overscroll-behavior: none;
     }
 </style>
 

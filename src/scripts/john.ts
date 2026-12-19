@@ -249,26 +249,53 @@ function layout(w: number, h: number, measure: (text: string, size: number) => n
         const len = per * big;
         const rBig = Math.max(len / 1.65, portrait ? 0 : w * 0.27);
         const rSmall = rBig + big * 0.95;
-        const cy = small * 1.25 + h * 0.025 + rSmall;
+        let cy = small * 1.25 + h * 0.025 + rSmall;
         const starR = Math.max(16, Math.min(big * 0.55, 56));
-        const starY = cy - rBig + big * 0.45 + starR * 1.15;
-        const top = starY + starR * 0.5;
+        let starY = cy - rBig + big * 0.45 + starR * 1.15;
+        let top = starY + starR * 0.5;
         // The signature: the names a little smaller than the greeting, "Best Wishes" above them.
         const sigBig = big * 0.6,
             sigSmall = big * 0.42;
-        const sigBase = h - sigBig * 0.35 - h * 0.02;
-        const sigTop = sigBase - sigBig * 1.05 - sigSmall * 0.85;
-        const foot = sigTop - h * 0.04;
-        const pu = (foot - top) * 0.065;
-        // Lifted a little on its trunk, so the presents nestle under the lowest boughs.
-        const hem = foot - pu * 1.15;
+        const rSig = Math.max(w * 0.95, 520);
+        // How far the ends of "Best Wishes" rise on the signature's curve.
+        const half = measure('Best Wishes', sigSmall) / 2,
+            rise = rSig - Math.sqrt(rSig * rSig - half * half);
+        let sigBase = h - sigBig * 0.35 - h * 0.02;
+        let sigTop = 0,
+            foot = 0,
+            pu = 0,
+            hem = 0;
+        const below = () => {
+            sigTop = sigBase - sigBig * 1.05 - sigSmall * 0.85 - rise;
+            // The presents in front come down about 0.72 of a unit below the foot, with their shadows a little more:
+            // they stop clear of the signature.
+            foot = sigTop - h * 0.04;
+            for (let i = 0; i < 3; i++) {
+                pu = (foot - top) * 0.065;
+                foot = sigTop - Math.max(h * 0.025, pu * 0.95 + h * 0.015);
+            }
+            pu = (foot - top) * 0.065;
+            // Lifted a little on its trunk, so the presents nestle under the lowest boughs.
+            hem = foot - pu * 1.15;
+        };
+        below();
         if (hem - top < h * 0.36 && big > 26) {
             big *= 0.92;
             continue;
         }
-        const hw = Math.min((hem - top) * 0.5, w * (portrait ? 0.46 : 0.4));
+        // A tall narrow screen would draw the tree tall and thin: no taller than its width allows, with the greeting
+        // and the signature drawn in towards it, leaving more sky above and snow below.
+        const maxHw = w * (portrait ? 0.46 : 0.4);
+        const spare = hem - top - maxHw * 2.3;
+        if (spare > 0) {
+            cy += spare * 0.45;
+            starY += spare * 0.45;
+            top += spare * 0.45;
+            sigBase -= spare * 0.55;
+            below();
+        }
+        const hw = Math.min((hem - top) * 0.5, maxHw);
         const rx = Math.min(w * 0.48, hw * 1.75);
-        const rSig = Math.max(w * 0.95, 520);
         return {
             w,
             h,
@@ -1344,12 +1371,17 @@ export function startJohn({ canvas: view, onLayout, onPhase, still = false }: Jo
     }
 
     function build() {
-        const w = view.clientWidth || window.innerWidth,
-            h = view.clientHeight || window.innerHeight;
+        const box = view.parentElement ?? view;
+        const w = box.clientWidth || window.innerWidth,
+            h = box.clientHeight || window.innerHeight;
         // At most twice the screen's resolution, and no more than about 3.5 million pixels in all.
         dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3.5e6 / (w * h)));
         view.width = Math.round(w * dpr);
         view.height = Math.round(h * dpr);
+        // Held at the size it was drawn for: when the screen changes size (a phone's toolbar coming or going) it is
+        // cropped or bordered by the card until it is drawn again, never stretched.
+        view.style.width = `${w}px`;
+        view.style.height = `${h}px`;
         L = layout(w, h, measure);
         const fronds = makeFronds();
         const decos = placeDecos();
@@ -2097,12 +2129,13 @@ export function startJohn({ canvas: view, onLayout, onPhase, still = false }: Jo
     const ro = new ResizeObserver(() => {
         clearTimeout(resizeTimer);
         resizeTimer = window.setTimeout(() => {
-            if (Math.abs(view.clientWidth - L.w) < 1 && Math.abs(view.clientHeight - L.h) < 1) return;
+            const box = view.parentElement ?? view;
+            if (Math.abs(box.clientWidth - L.w) < 1 && Math.abs(box.clientHeight - L.h) < 1) return;
             build();
             if (still) frame(0);
         }, 150);
     });
-    ro.observe(view);
+    ro.observe(view.parentElement ?? view);
 
     return {
         destroy() {
