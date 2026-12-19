@@ -18,8 +18,8 @@ const XMAS_LIGHTS = 'wrap';
 // The sequence: the star alone first, then its scene fades in, stays a while and fades out again.
 // Seconds: FIRST alone at the start, FADE in or out, HOLD on show, ALONE between showings; TOUR_* when touring every scene.
 // The star's moves (seconds), and the order the menu's run of them goes in (ending with its rise and flying apart).
-const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5 };
-const STAR_RUN = ['tilt', 'breathe', 'ripple', 'flip', 'relief'];
+const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4 };
+const STAR_RUN = ['tilt', 'breathe', 'tap', 'ripple', 'flip', 'spin', 'relief'];
 const SEQ = { FIRST: 5, FADE: 0.9, HOLD: 90, ALONE: 25, TOUR_HOLD: 40, TOUR_ALONE: 5 };
 // A bright rim along the glass edges (0 = none).
 const RIM = 0;
@@ -133,7 +133,7 @@ function easter(y) {
 // The menu's names for a run of events (a scene's in turn, or the star's moves): the item's title, a short line under
 // it saying what plays, and what the bar says while it runs.
 function runLabel(lk) {
-  if (lk === 'star') return { title: 'The star', sub: 'Tilts, ripples, flips, flies apart', bar: "The star's moves" };
+  if (lk === 'star') return { title: 'The star', sub: 'Tilts, taps, ripples, flips, spins, flies apart', bar: "The star's moves" };
   const names = LOOKS[lk].events.map((e) => EVENTS[e][0]);
   const sub = names.join(', then ');
   return { title: LOOKS[lk].label, sub: sub[0].toUpperCase() + sub.slice(1), bar: LOOKS[lk].label + ' events' };
@@ -3093,6 +3093,7 @@ export class Seasons {
     // jolt is the landing, fading over a couple of seconds, for whatever is on the star to respond to.
     let tiltV = 0, tiltE = 0;
     const breathAxis = new T.Vector3(), breathQ = new T.Quaternion(), keyLow = new T.Vector3(), breathH = new T.Vector3();
+    const spinC = new T.Vector3(), spinD = new T.Vector3(), spinQ = new T.Quaternion(), spinZ = new T.Vector3(0, 0, 1);
     let flipOrder = null, runAt = 0, runNext = 0;
     let move = null, nextMove = 20, jolt = 0, windUp = 0, shineAt = () => 0, ringAt = () => 0;
     const ripV = new T.Vector3();
@@ -3464,7 +3465,7 @@ export class Seasons {
       if (this.cmd.move && !move) { move = { name: this.cmd.move, start: t, dur: MOVE_DUR[this.cmd.move] || 2 }; this.cmd.move = null; }
       // (Moves only while the scene is fully up or fully gone, never during a fade.)
       if (!RUN && !ev && !move && relStart === null && t >= nextMove && t > shakeAt + 2 && (phase === 'hold' || (phase === 'alone' && pres === 0))) {
-        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5 }, names = Object.keys(MOVES).filter((m) => m !== this.lastMove);
+        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4 }, names = Object.keys(MOVES).filter((m) => m !== this.lastMove);
         const name = names[Math.floor(Math.random() * names.length)];
         this.lastMove = name;
         move = { name, start: t, dur: MOVES[name] };
@@ -3516,6 +3517,37 @@ export class Seasons {
       const flipU = move && move.name === 'flip' ? (t - move.start) / move.dur : null;
       const flipEnv = flipU === null ? 0 : envelope(flipU, 0.12, 0.2);
       // (The flip keeps the paint's own brightness: dimmed for it, the star just looked dark.)
+      // The spin: the arms slide out from the middle, then step round clockwise one place at a time, each landing on
+      // the next arm's place with a little click (the middle stays still), until after five
+      // steps each is home again, and they slide back in. (The star is five-fold symmetric about its middle, so each
+      // arm turned a fifth of the way round lies exactly on the next.)
+      let spinOut = 0, spinAng = 0;
+      // The tap: one arm tips its end towards us and back, and the tap runs on round the star clockwise, arm to arm,
+      // quicker each time round, then stops and the star gives a small wobble.
+      let tapP = null, tapEnv = 0, tapWob = 0;
+      if (move && move.name === 'tap') {
+        const s = t - move.start;
+        tapP = 2.2 * s + 1.6 * s * s;
+        tapEnv = smooth(s / 0.15) * (1 - smooth((s - 1.6) / 0.3));
+        if (s > 1.75) { const a = s - 1.75; tapWob = 0.03 * Math.sin(a * 14) * Math.exp(-a * 4); }
+      }
+      if (move && move.name === 'spin') {
+        const s = Math.min(t - move.start, move.dur), D = move.dur, S0 = 0.5, SL = 0.62, END = S0 + 5 * SL;
+        spinOut = smooth(s / 0.6) * (1 - smooth((s - (D - 0.95)) / 0.6));
+        // Back in, a small bump as they seat.
+        const seat = s - (D - 0.35);
+        if (seat > 0) spinOut -= 0.12 * Math.sin(seat * 18) * Math.exp(-seat * 9);
+        if (s > S0) {
+          if (s >= END + 0.6) spinAng = -2 * Math.PI;
+          else {
+            const k = Math.min(4, Math.floor((s - S0) / SL)), v = (s - S0 - k * SL) / SL, A = 0.66;
+            let f = easeInOut(Math.min(1, v / A));
+            if (v > A) { const a = (v - A) * SL; f += 0.05 * Math.sin(a * 26) * Math.exp(-a * 11); }
+            if (s >= END) { const a = s - END + (1 - A) * SL; f = 1 + 0.05 * Math.sin(a * 26) * Math.exp(-a * 11); }
+            spinAng = (-2 * Math.PI / 5) * (k + f);
+          }
+        }
+      }
       const mv = Math.max(breath, ripEnv);
             hemi.intensity = 0.35 * raised + 0.3 * ripEnv;
       key.intensity = 1.9 * raised + 3 * ripEnv;
@@ -3538,6 +3570,33 @@ export class Seasons {
           breathH.set(meshes[0].home.x - p.home.x, meshes[0].home.y - p.home.y, 0);
           p.mesh.position.add(breathH).sub(breathH.applyQuaternion(breathQ));
         } else if (breath > 0) p.mesh.position.z += 30 * breath;
+        if (i > 0 && (spinOut !== 0 || spinAng !== 0)) {
+          {
+            // Out along the line from the middle through the arm, then round the middle.
+            spinC.set(-0.21, -22.17, 0);
+            spinD.set(p.home.x - spinC.x, p.home.y - spinC.y, 0).normalize();
+            p.mesh.position.addScaledVector(spinD, 46 * spinOut);
+            p.mesh.position.z += 18 * spinOut;
+            spinQ.setFromAxisAngle(spinZ, spinAng);
+            p.mesh.quaternion.premultiply(spinQ);
+            p.mesh.position.sub(spinC).applyQuaternion(spinQ).add(spinC);
+          }
+        }
+        if (tapP !== null && i > 0 && tapEnv > 0) {
+          if (!flipOrder) flipOrder = meshes.map((m, j) => j).filter((j) => j > 0).sort((a, b) => Math.atan2(meshes[b].out.y, meshes[b].out.x) - Math.atan2(meshes[a].out.y, meshes[a].out.x));
+          const d = (((tapP - flipOrder.indexOf(i)) % 5) + 5) % 5, dd = Math.min(d, 5 - d), b = tapEnv * Math.exp(-((dd / 0.45) ** 2));
+          if (b > 0.001) {
+            breathAxis.set(-p.out.y, p.out.x, 0).normalize();
+            breathQ.setFromAxisAngle(breathAxis, -0.55 * b);
+            p.mesh.quaternion.premultiply(breathQ);
+            breathH.set(meshes[0].home.x - p.home.x, meshes[0].home.y - p.home.y, 0);
+            p.mesh.position.add(breathH).sub(breathH.applyQuaternion(breathQ));
+            spinD.set(p.out.x, p.out.y, 0).normalize();
+            p.mesh.position.addScaledVector(spinD, 32 * b);
+            p.mesh.position.z += 40 * b;
+            p.mats.forEach((m) => { m.emissiveIntensity += 0.3 * b; });
+          }
+        }
         if (flipU !== null && i > 0) {
           if (!flipOrder) flipOrder = meshes.map((m, j) => j).filter((j) => j > 0).sort((a, b) => Math.atan2(meshes[b].out.y, meshes[b].out.x) - Math.atan2(meshes[a].out.y, meshes[a].out.x));
           const u = clamp01((flipU * move.dur - 0.25 - flipOrder.indexOf(i) * 0.3) / 1.0);
@@ -3590,7 +3649,7 @@ export class Seasons {
           jolt = Math.exp(-a * 2.2);
         }
       }
-      root.rotation.z = -0.012 * gust - 0.00025 * shoveV + wob;
+      root.rotation.z = -0.012 * gust - 0.00025 * shoveV + wob + tapWob;
       root.position.x = shove;
       root.position.y = hopY;
       // (Breathing in, the whole star also comes a little towards us.)
@@ -4017,7 +4076,7 @@ export class Seasons {
       }
       // ---- Frosted glass: blur what is behind the star, inside its pieces (fades out as the pieces lift away).
       // (Also out while the star turns: its flat outline can't follow the turn's perspective.)
-      const frost = (1 - raised) * (1 - Math.min(1, k * 4)) * (1 - smooth(tiltE * 3)) * (1 - smooth(Math.max(mv, flipEnv) * 3));
+      const frost = (1 - raised) * (1 - Math.min(1, k * 4)) * (1 - smooth(tiltE * 3)) * (1 - smooth(Math.max(mv, flipEnv, spinOut) * 3));
       // (Not while the scene is faded out: the back layer is hidden then.)
       if (frost > 0.02 && pres > 0.01) {
         const blurNow = Q === 2 || frame % 3 === 0 || !this.frostCv;
