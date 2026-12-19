@@ -1053,10 +1053,13 @@ export class Seasons {
         // Scattered round its feet, mostly on the grass side (it stands near the grass's edge), and two small stacks.
         for (let c = 0; c < 22; c++) { const a = rand(-0.4, 3.5), r = Math.cos(a) > 0.2 ? rand(44, 54) : rand(46, 90); coin(Math.cos(a) * r, rand(0.5, 3), Math.sin(a) * r * 0.8 + 10, rand(-0.25, 0.25), rand(-0.25, 0.25), c % 4 ? gold : gold2); }
         [[-58, 30, 4], [-30, 52, 3]].forEach(([x2, z2, n]) => { for (let k = 0; k < n; k++) coin(x2 + rand(-1, 1), 1 + k * 1.7, z2 + rand(-1, 1), 0, 0); });
-        pot.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-        pot.userData.pot = { k: 0 };
-        pot.scale.setScalar(0.001);
-        place(pot, 397 + (grx * 0.86 - 3 * 9 * s * 1.6) / s, 0.3, 44 * s, 0, 40);
+        // Merged into one mesh per material (a couple of hundred coins would otherwise be as many draws, twice over
+        // with the shadows: the main cost of this scene on a phone).
+        const potB = bake(pot);
+        potB.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        potB.userData.pot = { k: 0 };
+        potB.scale.setScalar(0.001);
+        place(potB, 397 + (grx * 0.86 - 3 * 9 * s * 1.6) / s, 0.3, 44 * s, 0, 40);
       }
       if (lk === 'easter') [[300, 872, 0, 1.0, 0.6, -0.12], [660, 862, 1, 0.85, 1.0, 0.2], [110, 880, 2, 0.75, 1.3, 0.35], [470, 896, 3, 0.7, 1.6, -0.3]].forEach(([x, y, ci, size, d, tilt]) => {
         const egg = makeEgg(EGGS[ci], size);
@@ -1290,7 +1293,9 @@ export class Seasons {
           g.bezierCurveTo(L * 0.02, -L * 1.02, L * 0.25, -L * 1.12, L * 0.45, -L * 0.95);
           g.bezierCurveTo(L * 0.8, -L * 0.5, L * 0.2, -L * 0.3, 0, 0);
           // A soft dark halo and a pale rim, so they stand out on the paint.
-          if (!at) { g.save(); g.shadowColor = 'rgba(10,40,20,0.55)'; g.shadowBlur = 3; g.fill(); g.restore(); } else g.fill();
+          // (A soft dark outline under the leaf, not a blurred shadow: much cheaper, especially on a phone.)
+          if (!at) { g.strokeStyle = 'rgba(10,40,20,0.22)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = 'rgba(10,40,20,0.3)'; g.lineWidth = 1.8; g.stroke(); }
+          g.fill();
           g.strokeStyle = 'rgba(240,255,230,0.85)'; g.lineWidth = at ? 0.6 : 0.9; g.stroke();
           g.strokeStyle = 'rgba(220,250,210,0.6)'; g.lineWidth = 0.7;
           g.beginPath(); g.moveTo(0, -L * 0.08); g.lineTo(0, -L * 0.72); g.stroke();
@@ -1398,8 +1403,7 @@ export class Seasons {
       }
       g.restore();
     };
-    const drawHead = (st, o, sz) => {
-      const g = fc;
+    const drawHeadLive = (st, o, sz, g) => {
       if (st.kind === 'daffodil') {
         // Nodding to one side: six petals seen at an angle, and the trumpet pointing out of them.
         const side = st.spin > Math.PI ? 1 : -1, R = sz * 0.52 * o, w = sz * 0.15 * o, T = sz * 0.4 * o;
@@ -1670,6 +1674,38 @@ export class Seasons {
         g.fillStyle = '#2a2a5a';
         g.beginPath(); g.arc(0, 0, sz * 0.17 * Math.max(0.5, o), 0, Math.PI * 2); g.fill();
       }
+    };
+    // A flower head once fully open doesn't change, so it is drawn once, at the size it shows on screen, into a
+    // picture trimmed to what was drawn, and that picture is used from then on (dozens of petals, each with its own
+    // gradient, every frame, was the main cost of the flower scenes). Heads still opening, and dandelion clocks
+    // (which lose their seeds), are drawn as they are.
+    const headCache = new Map();
+    const drawHead = (st, o, sz) => {
+      const g = fc;
+      if (o < 0.999 || st.kind === 'clock') { drawHeadLive(st, o, sz, g); return; }
+      const m = g.getTransform(), sb = Math.max(0.5, Math.round(Math.hypot(m.a, m.b) * 4) / 4);
+      const key = `${st.kind}|${st.spin}|${st.col}|${st.mid}|${st.ph}|${st.red}|${st.fresh}|${sz}|${sb}`;
+      let e = headCache.get(key);
+      if (!e) {
+        if (headCache.size > 300) headCache.clear();
+        const R = Math.ceil(sz * 1.9 * sb), c = document.createElement('canvas');
+        c.width = c.height = R * 2;
+        const cg = c.getContext('2d', { willReadFrequently: true });
+        cg.setTransform(sb, 0, 0, sb, R, R);
+        drawHeadLive(st, 1, sz, cg);
+        // Trimmed to what was drawn.
+        const d = cg.getImageData(0, 0, R * 2, R * 2).data;
+        let x0 = R * 2, y0 = R * 2, x1 = -1, y1 = -1;
+        for (let y = 0; y < R * 2; y++) for (let x = 0; x < R * 2; x++) if (d[(y * R * 2 + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) { e = { c: null }; } else {
+          x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(R * 2 - 1, x1 + 1); y1 = Math.min(R * 2 - 1, y1 + 1);
+          const t2 = document.createElement('canvas'); t2.width = x1 - x0 + 1; t2.height = y1 - y0 + 1;
+          t2.getContext('2d').drawImage(c, -x0, -y0);
+          e = { c: t2, ox: (x0 - R) / sb, oy: (y0 - R) / sb, w2: t2.width / sb, h2: t2.height / sb };
+        }
+        headCache.set(key, e);
+      }
+      if (e.c) g.drawImage(e.c, e.ox, e.oy, e.w2, e.h2);
     };
     const drawStem = (st, t) => {
       const age = t - st.born;
@@ -2144,6 +2180,15 @@ export class Seasons {
     // the front ones tucked; huge wings whose finger bones run on past the membrane as spikes, the membrane scalloped
     // deep between them and pinned along the back from shoulder to hip. Swept bone horns, an amber eye, open jaws.
     // glide: 0 beating, 1 wings held up in a V. fire: 0 to 1, a puff of flame from the mouth.
+    // The flame's puffs as pictures made once (outer flame at six ages, two hot cores), drawn with their strength as
+    // alpha: a hundred and fifty gradients a frame was the dragon's main cost on a phone.
+    let FLAME = null;
+    const flameSprites = () => {
+      const mk = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([o, col]) => gr.addColorStop(o, col)); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c; };
+      const outer = [0, 1, 2, 3, 4, 5].map((i) => { const age = i / 5; return mk([[0, `rgba(255,${Math.round(150 - 80 * age)},30,0.7)`], [0.6, `rgba(${Math.round(240 - 60 * age)},${Math.round(70 - 40 * age)},15,0.4)`], [1, 'rgba(160,20,10,0)']]); });
+      const core = [[255, 252, 230], [255, 220, 110]].map((c0) => mk([[0, `rgba(${c0.join(',')},0.8)`], [1, 'rgba(255,160,40,0)']]));
+      return { outer, core };
+    };
     const dragonFly = (g, x, y, ang, sc, t, fire, glide = 0) => {
       const OUT = '#4a0a10', DARK = '#3a0c0e', k = 0.46 * sc;
       // A tube along points [x, y, width] (Catmull-Rom between them); returns sampled centre, widths and sides
@@ -2379,21 +2424,20 @@ export class Seasons {
             puffs.push([age, -46 - d, 7 + d * 0.16 + sp * age * 62 + Math.sin(t * 19 + k2 * 1.7) * 6 * age, (4 + 34 * age ** 0.75) * (0.55 + 0.45 * fire), fire * (1 - age) ** 1.2]);
           }
           g.globalCompositeOperation = 'source-over';
+          if (!FLAME) FLAME = flameSprites();
           puffs.slice().sort((a, b) => b[0] - a[0]).forEach(([age, fx2, fy2, r, a]) => {
-            const fl = g.createRadialGradient(fx2, fy2, 0, fx2, fy2, r);
-            fl.addColorStop(0, `rgba(255,${Math.round(150 - 80 * age)},30,${0.7 * a})`);
-            fl.addColorStop(0.6, `rgba(${Math.round(240 - 60 * age)},${Math.round(70 - 40 * age)},15,${0.4 * a})`);
-            fl.addColorStop(1, 'rgba(160,20,10,0)');
-            g.fillStyle = fl; g.beginPath(); g.arc(fx2, fy2, r, 0, Math.PI * 2); g.fill();
+            if (a <= 0.005) return;
+            g.globalAlpha = Math.min(1, a);
+            g.drawImage(FLAME.outer[Math.min(5, Math.round(age * 5))], fx2 - r, fy2 - r, r * 2, r * 2);
           });
           g.globalCompositeOperation = 'lighter';
           puffs.forEach(([age, fx2, fy2, r, a]) => {
-            if (age > 0.7) return;
-            const rc = r * 0.7, c0 = age < 0.2 ? [255, 252, 230] : [255, 220, 110];
-            const fl = g.createRadialGradient(fx2, fy2, 0, fx2, fy2, rc);
-            fl.addColorStop(0, `rgba(${c0.join(',')},${0.8 * a})`); fl.addColorStop(1, 'rgba(255,160,40,0)');
-            g.fillStyle = fl; g.beginPath(); g.arc(fx2, fy2, rc, 0, Math.PI * 2); g.fill();
+            if (age > 0.7 || a <= 0.005) return;
+            const rc = r * 0.7;
+            g.globalAlpha = Math.min(1, a);
+            g.drawImage(FLAME.core[age < 0.2 ? 0 : 1], fx2 - rc, fy2 - rc, rc * 2, rc * 2);
           });
+          g.globalAlpha = 1;
           // Tongues of flame licking out of the jaws.
           for (let k2 = 0; k2 < 5; k2++) {
             const fl2 = 0.6 + 0.4 * Math.sin(t * 31 + k2 * 2.3), L2 = (40 + 30 * hsh(k2, 3)) * fl2 * fire, wd = 6 + 4 * hsh(k2, 4), a2 = (hsh(k2, 5) - 0.5) * 0.7;
@@ -2531,7 +2575,8 @@ export class Seasons {
         g.fillRect(fl.x - 70, fl.y - 70, 140, 140);
       });
       flashes = flashes.filter((fl) => fl.age < 0.3);
-      const born = [];
+      // Sparks are drawn in batches, one path per colour, size and step of brightness, not one stroke each.
+      const born = [], batch = new Map();
       sparks.forEach((p) => {
         p.age += dt;
         const k = Math.exp(-p.drag * dt);
@@ -2544,12 +2589,19 @@ export class Seasons {
           for (let i = 0; i < 2; i++) born.push({ x: p.x, y: p.y, vx: rand(-40, 40), vy: rand(-40, 40), age: 0, life: 0.18, drag: 3, grav: 0, col: '255,255,255', size: 2.4, trail: 0.01, ph: 0 });
           p.age = p.life;
         }
-        if (a <= 0) return;
-        g.strokeStyle = `rgba(${p.col},${a})`;
-        g.lineWidth = p.size;
+        const q = Math.round(a * 10);
+        if (q <= 0) return;
+        const key = p.col + '|' + p.size + '|' + q;
+        let b = batch.get(key);
+        if (!b) batch.set(key, (b = []));
+        b.push(p.x - p.vx * p.trail, p.y - p.vy * p.trail, p.x, p.y);
+      });
+      batch.forEach((b, key) => {
+        const [col, size, q] = key.split('|');
+        g.strokeStyle = `rgba(${col},${q / 10})`;
+        g.lineWidth = +size;
         g.beginPath();
-        g.moveTo(p.x - p.vx * p.trail, p.y - p.vy * p.trail);
-        g.lineTo(p.x, p.y);
+        for (let i = 0; i < b.length; i += 4) { g.moveTo(b[i], b[i + 1]); g.lineTo(b[i + 2], b[i + 3]); }
         g.stroke();
       });
       sparks = sparks.filter((p) => p.age < p.life).concat(born);
@@ -2691,10 +2743,23 @@ export class Seasons {
     };
     const drawGround = (g) => {
       if (!groundImg) return;
-      // Snow at night goes blue-grey.
-      if (GROUNDS[look].snow && night > 0.01) g.filter = `brightness(${1 - 0.4 * night * (look === 'midwinter' ? 0.3 : 1)})`;
-      g.drawImage(groundImg.c, gx - groundImg.pw, gy - groundImg.ph, groundImg.pw * 2, groundImg.ph * 2);
-      g.filter = 'none';
+      // Snow at night goes blue-grey: a darkened copy, remade only when the darkness changes (a filter on every frame
+      // is slow in some browsers).
+      let img = groundImg.c;
+      if (GROUNDS[look].snow && night > 0.01) {
+        const dk = Math.round(0.4 * night * (look === 'midwinter' ? 0.3 : 1) * 60) / 60;
+        if (dk > 0) {
+          const gd = groundImg.dark || (groundImg.dark = { c: document.createElement('canvas'), k: -1 });
+          if (gd.k !== dk) {
+            gd.c.width = img.width; gd.c.height = img.height;
+            const dg = gd.c.getContext('2d');
+            dg.drawImage(img, 0, 0); dg.globalCompositeOperation = 'source-atop'; dg.fillStyle = `rgba(0,0,0,${dk})`; dg.fillRect(0, 0, img.width, img.height);
+            gd.k = dk;
+          }
+          img = gd.c;
+        }
+      }
+      g.drawImage(img, gx - groundImg.pw, gy - groundImg.ph, groundImg.pw * 2, groundImg.ph * 2);
     };
     // Soft shadow on the ground under something standing on it.
     const footShadow = (g, x, y, rx, a) => {
@@ -3133,7 +3198,14 @@ export class Seasons {
     const cloudImg = ccx.createImageData(CW, CH);
     const seedX = rand(0, 500), seedY = rand(0, 500);
     const cAcc = new Float32Array(CW * CH);
+    // The cloud's noise doesn't change as it grows: worked out once, the first time, not on every re-shape.
+    let cN1 = null, cN2 = null, cN3 = null;
     const shapeCloud = (grow) => {
+      if (!cN1) {
+        cN1 = new Float32Array(CW * CH); cN2 = new Float32Array(CW * CH); cN3 = new Float32Array(CW);
+        for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { cN1[y * CW + x] = fbm(x / 10 + seedX, y / 10 + seedY); cN2[y * CW + x] = vnoise(x / 11 + seedY, y / 11 + seedX); }
+        for (let x = 0; x < CW; x++) cN3[x] = vnoise(x / 26 + seedX, 3.1);
+      }
       cAcc.fill(0); cCov.fill(0);
       const K = 0.3;
       for (const [px, py, pr, pz, dl] of cPuffs) {
@@ -3144,7 +3216,7 @@ export class Seasons {
         const y0 = Math.max(0, Math.floor(py - r0)), y1 = Math.min(CH - 1, Math.ceil(py + r0));
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
           const i = y * CW + x, dx = x - px, dy = y - py;
-          const rr = r * (0.92 + 0.2 * fbm(x / 10 + seedX, y / 10 + seedY));
+          const rr = r * (0.92 + 0.2 * cN1[i]);
           const d2 = dx * dx + dy * dy;
           if (d2 >= rr * rr) continue;
           // Smooth union of the cPuffs, so lobes melt into each other rather than meeting at a seam.
@@ -3155,7 +3227,7 @@ export class Seasons {
       }
       for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
         const i = y * CW + x;
-        cHeight[i] = cAcc[i] > 0 ? Math.log(cAcc[i]) / K + 2.2 * vnoise(x / 11 + seedY, y / 11 + seedX) : -50;
+        cHeight[i] = cAcc[i] > 0 ? Math.log(cAcc[i]) / K + 2.2 * cN2[i] : -50;
       }
       const d = cloudImg.data;
       const LIT = [-0.42, -0.7, 0.58];
@@ -3178,7 +3250,7 @@ export class Seasons {
         let l = lam * (1 - 0.5 * sh);
         const under = smooth((y - (C_BASE - 60)) / 70);
         l = clamp01(l * (1 - 0.5 * under) + 0.1);
-        const baseCut = smooth((C_BASE + 8 * (vnoise(x / 26 + seedX, 3.1) - 0.5) - y) / 6);
+        const baseCut = smooth((C_BASE + 8 * (cN3[x] - 0.5) - y) / 6);
         // Tops stay a touch off-white and the rim goes grey, so the cloud still reads on a white page.
         const rim = smooth((Math.hypot(gx, gy) - 1.2) / 3);
         l = l * (1 - 0.22 * rim);
@@ -3641,10 +3713,12 @@ export class Seasons {
               g.fillStyle = hm; g.fillRect(0, 0, 16, 128);
               return c;
             };
-            this.auRay = [
+            const ends = [
               mk([[0, 'rgba(110,255,140,0)'], [0.08, 'rgba(130,255,150,0.6)'], [0.24, 'rgba(100,245,150,0.62)'], [0.45, 'rgba(100,220,170,0.4)'], [0.65, 'rgba(150,140,225,0.3)'], [0.85, 'rgba(200,100,210,0.16)'], [1, 'rgba(200,100,210,0)']]),
               mk([[0, 'rgba(110,255,140,0)'], [0.08, 'rgba(130,255,150,0.5)'], [0.2, 'rgba(120,225,170,0.45)'], [0.38, 'rgba(160,120,235,0.45)'], [0.62, 'rgba(225,95,200,0.32)'], [0.85, 'rgba(235,110,190,0.14)'], [1, 'rgba(235,110,190,0)']]),
             ];
+            // Five steps from the green ray to the purple-pink one, blended once, so each ray is a single draw.
+            this.auRay = [0, 0.25, 0.5, 0.75, 1].map((m) => { const c = document.createElement('canvas'); c.width = 16; c.height = 128; const g = c.getContext('2d'); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - m; g.drawImage(ends[0], 0, 0); g.globalAlpha = m; g.drawImage(ends[1], 0, 0); return c; });
             this.auCv = document.createElement('canvas'); this.auGl = document.createElement('canvas'); this.auPh = 0;
           }
           const fA = ev && ev.name === 'aurora' ? (t - ev.start) / ev.dur : 0.5, surge = Math.exp(-(((fA - 0.55) / 0.14) ** 2));
@@ -3682,8 +3756,8 @@ export class Seasons {
                 ag.setTransform(ca * k3, sa * k3, -sa * k3, ca * k3, x * k3, y * k3);
                 // Blended between the green and the purple-pink ray along the curtain, not switched.
                 const m = smooth((vnoise(u * 4 + ph2 * 0.05, 11 + ri) - 0.42) / 0.3);
-                if (m < 0.98) { ag.globalAlpha = a * (1 - m); ag.drawImage(this.auRay[0], -wR / 2, -L, wR, L); }
-                if (m > 0.02) { ag.globalAlpha = a * m; ag.drawImage(this.auRay[1], -wR / 2, -L, wR, L); }
+                ag.globalAlpha = a;
+                ag.drawImage(this.auRay[Math.round(m * 4)], -wR / 2, -L, wR, L);
               }
             });
             const gg2 = gl.getContext('2d'); gg2.clearRect(0, 0, gl.width, gl.height); gg2.drawImage(cv, 0, 0, gl.width, gl.height);
@@ -4066,12 +4140,13 @@ export class Seasons {
           base.forEach(([x, y], i) => (i ? fc.lineTo(x, y) : fc.moveTo(x, y)));
           for (let i = tops.length - 1; i >= 0; i--) fc.lineTo(tops[i][0], tops[i][1]);
           fc.closePath();
-          fc.shadowColor = 'rgba(60,100,140,0.35)';
-          fc.shadowBlur = 4;
-          fc.shadowOffsetY = 1;
+          // A soft blue edge under the snow, from an offset outline rather than a blurred shadow (much cheaper).
+          fc.save(); fc.translate(0, 1);
+          fc.strokeStyle = 'rgba(60,100,140,0.14)'; fc.lineWidth = 4; fc.stroke();
+          fc.strokeStyle = 'rgba(60,100,140,0.2)'; fc.lineWidth = 2; fc.stroke();
+          fc.restore();
           fc.fillStyle = '#fff';
           fc.fill();
-          fc.shadowColor = 'transparent';
           // Only the snow's top edge gets a line, and only where there is snow.
           fc.strokeStyle = 'rgba(130,160,195,0.7)';
           fc.lineWidth = 1;
@@ -4741,7 +4816,12 @@ export class Seasons {
           for (let i = 0; i < NU - 1; i++) for (let j = 0; j < NV - 1; j++) cells.push([i, j, P[id(i, j)].z + P[id(i + 1, j + 1)].z]);
           cells.sort((a, b) => a[2] - b[2]);
           const scr = (p) => [p.x, p.y - p.z * 0.08];
+          // Per cell, its little quads are grouped by colour (to steps too fine to see) and each group drawn as one path:
+          // hundreds of draws a frame instead of thousands. Cells still go back to front, so folds overlap rightly.
+          fc.lineWidth = 0.7;
+          const grp = new Map();
           cells.forEach(([i, j]) => {
+            grp.clear();
             const c00 = scr(P[id(i, j)]), c10 = scr(P[id(i + 1, j)]), c01 = scr(P[id(i, j + 1)]), c11 = scr(P[id(i + 1, j + 1)]);
             const l00 = nrm[id(i, j)], l10 = nrm[id(i + 1, j)], l01 = nrm[id(i, j + 1)], l11 = nrm[id(i + 1, j + 1)];
             const at = (a, b) => [c00[0] * (1 - a) * (1 - b) + c10[0] * a * (1 - b) + c01[0] * (1 - a) * b + c11[0] * a * b, c00[1] * (1 - a) * (1 - b) + c10[1] * a * (1 - b) + c01[1] * (1 - a) * b + c11[1] * a * b];
@@ -4750,11 +4830,28 @@ export class Seasons {
               const U = (i * SU + a) / ((NU - 1) * SU), V = (j * SV + b) / ((NV - 1) * SV);
               const red = (V >= 0.399 && V < 0.599) || (U >= 4 / 63 - 0.001 && U < 7 / 63 - 0.001);
               const w00 = (1 - am) * (1 - bm), w10 = am * (1 - bm), w01 = (1 - am) * bm, w11 = am * bm, alb = red ? [0.82, 0.07, 0.15] : [0.98, 0.97, 0.94];
-              const col = `rgb(${[0, 1, 2].map((c) => Math.round(Math.min(255, 255 * alb[c] * (l00[c] * w00 + l10[c] * w10 + l01[c] * w01 + l11[c] * w11)))).join(',')})`;
-              const q1 = at(a0, b0), q2 = at(a1, b0), q3 = at(a1, b1), q4 = at(a0, b1);
-              fc.fillStyle = col; fc.strokeStyle = col; fc.lineWidth = 0.7;
-              fc.beginPath(); fc.moveTo(q1[0], q1[1]); fc.lineTo(q2[0], q2[1]); fc.lineTo(q3[0], q3[1]); fc.lineTo(q4[0], q4[1]); fc.closePath(); fc.fill(); fc.stroke();
+              const ch = (c) => Math.min(255, 255 * alb[c] * (l00[c] * w00 + l10[c] * w10 + l01[c] * w01 + l11[c] * w11)) >> 1 << 1;
+              const key = (ch(0) << 16) | (ch(1) << 8) | ch(2);
+              let qs = grp.get(key);
+              if (!qs) grp.set(key, (qs = []));
+              qs.push(at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1));
             }
+            grp.forEach((qs, key) => {
+              const col = `rgb(${key >> 16},${(key >> 8) & 255},${key & 255})`;
+              fc.fillStyle = col;
+              fc.beginPath();
+              // Each quad grown a third of a pixel out from its middle, so neighbours overlap and no seams show (cheaper than
+              // stroking every edge).
+              for (let q = 0; q < qs.length; q += 4) {
+                const mx = (qs[q][0] + qs[q + 1][0] + qs[q + 2][0] + qs[q + 3][0]) / 4, my = (qs[q][1] + qs[q + 1][1] + qs[q + 2][1] + qs[q + 3][1]) / 4;
+                for (let v = 0; v < 4; v++) {
+                  const dx = qs[q + v][0] - mx, dy = qs[q + v][1] - my, k = 1 + 0.35 / (Math.hypot(dx, dy) || 1);
+                  v ? fc.lineTo(mx + dx * k, my + dy * k) : fc.moveTo(mx + dx * k, my + dy * k);
+                }
+                fc.closePath();
+              }
+              fc.fill();
+            });
           });
           // A faint edge, and the lacing at the hoist.
           fc.strokeStyle = 'rgba(140,150,170,0.35)'; fc.lineWidth = 0.8;
@@ -4959,6 +5056,8 @@ export class Seasons {
         const calm = look === 'newyear' || look === 'midwinter' ? 45 : 130, target = calm + 430 * blizzard, wind = 300 * blizzard;
         fc.save();
         fc.lineCap = 'round';
+        // Driven flakes are batched by size (a few steps), all their shadows then all their cores, not two strokes each.
+        const streaks = new Map();
         flakes.forEach((p) => {
           if (p.landed !== undefined) {
             // Settled on the ground: it fades into the snow already there.
@@ -4978,13 +5077,20 @@ export class Seasons {
           if (p.x > w + 30) p.x -= w + 60;
           if (blizzard > 0.25) {
             // Driven snow: a soft streak, a faint cool shadow under a white core.
-            fc.strokeStyle = 'rgba(150,172,200,0.28)';
-            fc.lineWidth = p.r * 1.9;
-            fc.beginPath(); fc.moveTo(p.x - vx * 0.035, p.y - vy * 0.035); fc.lineTo(p.x, p.y); fc.stroke();
-            fc.strokeStyle = 'rgba(255,255,255,0.92)';
-            fc.lineWidth = p.r * 1.1;
-            fc.stroke();
+            const rk = Math.round(p.r * 4) / 4;
+            let b = streaks.get(rk);
+            if (!b) streaks.set(rk, (b = []));
+            b.push(p.x - vx * 0.035, p.y - vy * 0.035, p.x, p.y);
           } else softFlake(p.x, p.y, p.r);
+        });
+        [['rgba(150,172,200,0.28)', 1.9], ['rgba(255,255,255,0.92)', 1.1]].forEach(([col, k]) => {
+          fc.strokeStyle = col;
+          streaks.forEach((b, rk) => {
+            fc.lineWidth = rk * k;
+            fc.beginPath();
+            for (let i = 0; i < b.length; i += 4) { fc.moveTo(b[i], b[i + 1]); fc.lineTo(b[i + 2], b[i + 3]); }
+            fc.stroke();
+          });
         });
         fc.restore();
         flakes = flakes.filter((p) => !p.dead);
@@ -5086,6 +5192,8 @@ export class Seasons {
         const fallAt = ev && ev.name === 'message' ? ev.start + ev.dur - 1.6 : t;
         fc.save();
         fc.globalCompositeOperation = 'lighter';
+        // Batched like the sparks: one glow path and one core path per step of brightness.
+        const gb = [];
         glyphs.forEach((g) => {
           const age = t - g.born;
           if (age < 0) return;
@@ -5098,10 +5206,19 @@ export class Seasons {
             g.vy += 140 * dt; g.fall += g.vy * dt; y += g.fall; a *= clamp01(1 - (t - g.fallFrom) / 1.5);
           }
           if (a <= 0) { g.dead = true; return; }
-          fc.fillStyle = `rgba(255,190,80,${0.22 * a})`;
-          fc.beginPath(); fc.arc(x, y, 4.2, 0, Math.PI * 2); fc.fill();
-          fc.fillStyle = `rgba(255,244,200,${a})`;
-          fc.beginPath(); fc.arc(x, y, 1.6, 0, Math.PI * 2); fc.fill();
+          const q = Math.round(a * 10);
+          if (q > 0) (gb[q] || (gb[q] = [])).push(x, y);
+        });
+        gb.forEach((b, q) => {
+          if (!b) return;
+          fc.fillStyle = `rgba(255,190,80,${0.05 * q})`; // (one fill no longer stacks where neighbours overlap)
+          fc.beginPath();
+          for (let i = 0; i < b.length; i += 2) { fc.moveTo(b[i] + 4.2, b[i + 1]); fc.arc(b[i], b[i + 1], 4.2, 0, Math.PI * 2); }
+          fc.fill();
+          fc.fillStyle = `rgba(255,244,200,${q / 10})`;
+          fc.beginPath();
+          for (let i = 0; i < b.length; i += 2) { fc.moveTo(b[i] + 1.6, b[i + 1]); fc.arc(b[i], b[i + 1], 1.6, 0, Math.PI * 2); }
+          fc.fill();
         });
         fc.restore();
         glyphs = glyphs.filter((g) => !g.dead);
