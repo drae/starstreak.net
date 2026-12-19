@@ -4140,11 +4140,10 @@ export class Seasons {
           base.forEach(([x, y], i) => (i ? fc.lineTo(x, y) : fc.moveTo(x, y)));
           for (let i = tops.length - 1; i >= 0; i--) fc.lineTo(tops[i][0], tops[i][1]);
           fc.closePath();
-          // A soft blue edge under the snow, from an offset outline rather than a blurred shadow (much cheaper).
-          fc.save(); fc.translate(0, 1);
-          fc.strokeStyle = 'rgba(60,100,140,0.14)'; fc.lineWidth = 4; fc.stroke();
-          fc.strokeStyle = 'rgba(60,100,140,0.2)'; fc.lineWidth = 2; fc.stroke();
-          fc.restore();
+          // A soft blue edge under the snow: the snow's own shape a little lower, faint, twice (cheaper than a blurred
+          // shadow, and like it, nothing shows where there is no snow).
+          fc.fillStyle = 'rgba(60,100,140,0.14)';
+          fc.save(); fc.translate(0, 1); fc.fill(); fc.translate(0, 1); fc.fill(); fc.restore();
           fc.fillStyle = '#fff';
           fc.fill();
           // Only the snow's top edge gets a line, and only where there is snow.
