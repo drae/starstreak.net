@@ -1256,6 +1256,50 @@ export class Seasons {
     };
     // A shamrock at a screen point (or, local, in the current transform, unscaled), outside the star's flowers.
     const drawClover = (f, t, x, y, local) => drawFlower(f, t, 0, local ? [x, y, 1] : [x, y, s]);
+    // A shamrock's three heart-shaped leaflets, in g's current transform, each shaded deeper at its base, with a pale
+    // midrib. ground: one in the grass (smaller, and no dark halo, which is there to lift it off the paint).
+    const cloverLeaves = (g, col, mid, ground, L) => {
+      [0, 2.1, -2.1].forEach((a) => {
+        g.save(); g.rotate(a);
+        const gr = g.createLinearGradient(0, 0, 0, -L);
+        gr.addColorStop(0, mid); gr.addColorStop(0.7, col); gr.addColorStop(1, col);
+        g.fillStyle = gr;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.bezierCurveTo(-L * 0.2, -L * 0.3, -L * 0.8, -L * 0.5, -L * 0.45, -L * 0.95);
+        g.bezierCurveTo(-L * 0.25, -L * 1.12, -L * 0.02, -L * 1.02, 0, -L * 0.8);
+        g.bezierCurveTo(L * 0.02, -L * 1.02, L * 0.25, -L * 1.12, L * 0.45, -L * 0.95);
+        g.bezierCurveTo(L * 0.8, -L * 0.5, L * 0.2, -L * 0.3, 0, 0);
+        // A soft dark halo and a pale rim, so they stand out on the paint.
+        // (A soft dark outline under the leaf, not a blurred shadow: much cheaper, especially on a phone.)
+        if (!ground) { g.strokeStyle = 'rgba(10,40,20,0.22)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = 'rgba(10,40,20,0.3)'; g.lineWidth = 1.8; g.stroke(); }
+        g.fill();
+        g.strokeStyle = 'rgba(240,255,230,0.85)'; g.lineWidth = ground ? 0.6 : 0.9; g.stroke();
+        g.strokeStyle = 'rgba(220,250,210,0.6)'; g.lineWidth = 0.7;
+        g.beginPath(); g.moveTo(0, -L * 0.08); g.lineTo(0, -L * 0.72); g.stroke();
+        g.restore();
+      });
+    };
+    // Once open a shamrock's leaflets only sway, so they are drawn once, at the size they show on screen, into a picture
+    // used from then on (three gradients and a dozen strokes for each of some twenty shamrocks, every frame, slowed
+    // St Patrick's to a crawl on phones).
+    const cloverCache = new Map();
+    const cloverHead = (g, col, mid, ground, L) => {
+      const m = g.getTransform(), sb = Math.max(0.5, Math.round(Math.hypot(m.a, m.b) * 4) / 4);
+      const key = `${col}|${mid}|${ground}|${L}|${sb}`;
+      let e = cloverCache.get(key);
+      if (!e) {
+        if (cloverCache.size > 100) cloverCache.clear();
+        const R = Math.ceil((L * 1.2 + 3) * sb), c = document.createElement('canvas');
+        c.width = c.height = R * 2;
+        const cg = c.getContext('2d');
+        cg.setTransform(sb, 0, 0, sb, R, R);
+        cloverLeaves(cg, col, mid, ground, L);
+        e = { c, o: -R / sb, d: (R * 2) / sb };
+        cloverCache.set(key, e);
+      }
+      g.drawImage(e.c, e.o, e.o, e.d, e.d);
+    };
     const drawFlower = (f, t, rain, at) => {
       const age = t - f.born;
       if (age <= 0) return;
@@ -1281,26 +1325,8 @@ export class Seasons {
         g.strokeStyle = mid; g.lineWidth = 1.4;
         g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(2, 7 * grow, -1, 13 * grow); g.stroke();
         g.rotate(f.spin * 0.3 + Math.sin(t * 1.1 + f.spin) * 0.05);
-        [0, 2.1, -2.1].forEach((a) => {
-          g.save(); g.rotate(a);
-          const gr = g.createLinearGradient(0, 0, 0, -L);
-          gr.addColorStop(0, mid); gr.addColorStop(0.7, col); gr.addColorStop(1, col);
-          g.fillStyle = gr;
-          g.beginPath();
-          g.moveTo(0, 0);
-          g.bezierCurveTo(-L * 0.2, -L * 0.3, -L * 0.8, -L * 0.5, -L * 0.45, -L * 0.95);
-          g.bezierCurveTo(-L * 0.25, -L * 1.12, -L * 0.02, -L * 1.02, 0, -L * 0.8);
-          g.bezierCurveTo(L * 0.02, -L * 1.02, L * 0.25, -L * 1.12, L * 0.45, -L * 0.95);
-          g.bezierCurveTo(L * 0.8, -L * 0.5, L * 0.2, -L * 0.3, 0, 0);
-          // A soft dark halo and a pale rim, so they stand out on the paint.
-          // (A soft dark outline under the leaf, not a blurred shadow: much cheaper, especially on a phone.)
-          if (!at) { g.strokeStyle = 'rgba(10,40,20,0.22)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = 'rgba(10,40,20,0.3)'; g.lineWidth = 1.8; g.stroke(); }
-          g.fill();
-          g.strokeStyle = 'rgba(240,255,230,0.85)'; g.lineWidth = at ? 0.6 : 0.9; g.stroke();
-          g.strokeStyle = 'rgba(220,250,210,0.6)'; g.lineWidth = 0.7;
-          g.beginPath(); g.moveTo(0, -L * 0.08); g.lineTo(0, -L * 0.72); g.stroke();
-          g.restore();
-        });
+        if (open >= 0.999 && close === 0) cloverHead(g, col, mid, !!at, L);
+        else cloverLeaves(g, col, mid, !!at, L);
         g.restore();
         return;
       }
@@ -4020,25 +4046,30 @@ export class Seasons {
         const f = (t - ev.start) / ev.dur, sweep = smooth(f / 0.25), fade = 1 - smooth((f - 0.82) / 0.18);
         const R = grx * 0.86, cx = gx, cy = gy + 6;
         const BANDS = ['#e8413c', '#f39a2b', '#f6d43a', '#4fbf4f', '#3d8fe0', '#5b4fc8', '#9a5cc8'], bw = 9 * s * 1.6;
-        // Drawn apart, then faded out towards its feet, so they melt into the grass.
-        if (!this.rainCv || this.rainCv.width !== back.width) { this.rainCv = document.createElement('canvas'); this.rainCv.width = back.width; this.rainCv.height = back.height; }
-        const rg = this.rainCv.getContext('2d');
-        rg.setTransform(dpr, 0, 0, dpr, 0, 0);
-        rg.globalCompositeOperation = 'source-over';
-        rg.clearRect(0, 0, w, h);
-        rg.lineWidth = bw + 1;
-        BANDS.forEach((c, i) => {
-          rg.strokeStyle = c;
-          rg.beginPath(); rg.arc(cx, cy, R - i * bw, Math.PI, Math.PI + Math.PI * sweep); rg.stroke();
-        });
-        rg.globalCompositeOperation = 'destination-out';
-        const fm = rg.createLinearGradient(0, cy - R * 0.4, 0, cy - gry * 0.4);
-        fm.addColorStop(0, 'rgba(0,0,0,0)'); fm.addColorStop(1, 'rgba(0,0,0,1)');
-        rg.fillStyle = fm; rg.fillRect(0, cy - R * 0.4, w, h);
+        // Drawn apart, whole, then faded out towards its feet so they melt into the grass, into a picture just its size,
+        // once; as it sweeps in, a wedge from its centre shows the part that is in (redrawing it every frame on a
+        // screen-sized layer made it step on a phone).
+        const ro = R + bw, key = `${cx}|${cy}|${R}|${dpr}|${gry}`;
+        if (!this.rainPic || this.rainPic.key !== key) {
+          const c = document.createElement('canvas');
+          c.width = Math.ceil(2 * ro * dpr); c.height = Math.ceil(ro * dpr);
+          const rg = c.getContext('2d');
+          rg.setTransform(dpr, 0, 0, dpr, (ro - cx) * dpr, (ro - cy) * dpr);
+          rg.lineWidth = bw + 1;
+          BANDS.forEach((col, i) => {
+            rg.strokeStyle = col;
+            rg.beginPath(); rg.arc(cx, cy, R - i * bw, Math.PI, Math.PI * 2); rg.stroke();
+          });
+          rg.globalCompositeOperation = 'destination-out';
+          const fm = rg.createLinearGradient(0, cy - R * 0.4, 0, cy - gry * 0.4);
+          fm.addColorStop(0, 'rgba(0,0,0,0)'); fm.addColorStop(1, 'rgba(0,0,0,1)');
+          rg.fillStyle = fm; rg.fillRect(cx - ro, cy - R * 0.4, 2 * ro, ro);
+          this.rainPic = { c, key };
+        }
         bc.save();
-        bc.setTransform(1, 0, 0, 1, 0, 0);
         bc.globalAlpha = 0.55 * fade;
-        bc.drawImage(this.rainCv, 0, 0);
+        if (sweep < 1) { bc.beginPath(); bc.moveTo(cx, cy); bc.arc(cx, cy, ro + 2, Math.PI, Math.PI + Math.PI * sweep); bc.closePath(); bc.clip(); }
+        bc.drawImage(this.rainPic.c, cx - ro, cy - ro, 2 * ro, ro);
         bc.restore();
         // Coins tumble from the foot of the rainbow into the pot and over the grass.
         this.rainArc = { cx, cy, r: R - 3 * bw };
@@ -4755,12 +4786,29 @@ export class Seasons {
         });
         coins = coins.filter((c) => c.alpha > 0.01);
         if (coins.length > 260) coins.splice(0, coins.length - 260);
+        // One coin, face on, drawn once at the size it shows; each coin is that picture turned and squashed by its spin
+        // (a couple of hundred coins, each three paths, every frame, was the main cost of the rainbow on a phone).
+        const r = 6.5 * s;
+        if (coins.length) {
+          const m = fc.getTransform(), sb = Math.max(0.5, Math.round(Math.hypot(m.a, m.b) * r * 4) / 4);
+          if (!this.coinPic || this.coinPic.sb !== sb) {
+            const R = Math.ceil(sb * 1.15), c = document.createElement('canvas');
+            c.width = c.height = R * 2;
+            const cg = c.getContext('2d');
+            cg.setTransform(sb, 0, 0, sb, R, R);
+            cg.fillStyle = '#e8b424'; cg.beginPath(); cg.arc(0, 0, 1, 0, Math.PI * 2); cg.fill();
+            cg.strokeStyle = '#9a6c08'; cg.lineWidth = 0.8 / r; cg.stroke();
+            cg.fillStyle = '#fbe27a'; cg.beginPath(); cg.arc(-0.15, -0.15, 0.6, 0, Math.PI * 2); cg.fill();
+            this.coinPic = { c, sb, o: -R / sb, d: (R * 2) / sb };
+          }
+        }
+        const cp = this.coinPic;
         coins.forEach((c) => {
-          const r = 6.5 * s, sq = c.rest ? 0.45 : Math.abs(Math.cos(c.spin)) * 0.9 + 0.1;
+          const sq = c.rest ? 0.45 : Math.abs(Math.cos(c.spin)) * 0.9 + 0.1;
           fc.save(); fc.globalAlpha = c.alpha; fc.translate(c.x, c.y);
-          fc.fillStyle = '#e8b424'; fc.beginPath(); fc.ellipse(0, 0, r, r * sq, c.rest ? 0 : c.spin * 0.3, 0, Math.PI * 2); fc.fill();
-          fc.strokeStyle = '#9a6c08'; fc.lineWidth = 0.8; fc.stroke();
-          fc.fillStyle = '#fbe27a'; fc.beginPath(); fc.ellipse(-r * 0.15, -r * 0.15 * sq, r * 0.6, r * 0.6 * sq, c.rest ? 0 : c.spin * 0.3, 0, Math.PI * 2); fc.fill();
+          fc.save(); fc.rotate(c.rest ? 0 : c.spin * 0.3); fc.scale(r, r * sq);
+          fc.drawImage(cp.c, cp.o, cp.o, cp.d, cp.d);
+          fc.restore();
           if (Math.sin(t * 3 + c.x) > 0.96) { fc.fillStyle = 'rgba(255,255,240,0.9)'; fc.beginPath(); fc.arc(-r * 0.3, -r * 0.3 * sq, 1.6, 0, Math.PI * 2); fc.fill(); }
           fc.restore();
         });
