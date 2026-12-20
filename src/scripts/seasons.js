@@ -18,8 +18,8 @@ const XMAS_LIGHTS = 'wrap';
 // The sequence: the star alone first, then its scene fades in, stays a while and fades out again.
 // Seconds: FIRST alone at the start, FADE in or out, HOLD on show, ALONE between showings; TOUR_* when touring every scene.
 // The star's moves (seconds), and the order the menu's run of them goes in (ending with its rise and flying apart).
-const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4 };
-const STAR_RUN = ['tilt', 'breathe', 'tap', 'ripple', 'flip', 'spin', 'relief'];
+const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4, dolly: 5, explode: 6, glint: 3.3, tide: 10 };
+const STAR_RUN = ['tilt', 'breathe', 'tap', 'ripple', 'flip', 'spin', 'dolly', 'glint', 'tide', 'explode', 'relief'];
 const SEQ = { FIRST: 5, FADE: 0.9, HOLD: 90, ALONE: 25, TOUR_HOLD: 40, TOUR_ALONE: 5 };
 // A bright rim along the glass edges (0 = none).
 const RIM = 0;
@@ -96,6 +96,26 @@ const VSHIFT = `#include <begin_vertex>
   transformed.z += rp.x * (1.0 + 0.1 * uLayer) / uScaleZ;`;
 // The ripple: a wave and a smaller one behind it, running out from the middle. ripH gives its height and slope at a
 // point (world units). The slope leans the normal, so the light catches the wave (in object space, where z is squashed).
+// The tidal fill: above a surface (world y) the paint is gone, leaving the glass, with a bright line where the
+// surface meets it. The surface tips from side to side as it sloshes (uTilt, a slope) and carries slow waves (uSlosh).
+const TIDE_HEAD = `varying vec3 vTW;
+uniform float uTime;
+uniform float uLayer;
+uniform float uTide;
+uniform float uSlosh;
+uniform float uTilt;
+`;
+const TIDE = `
+if (uTide < 9000.0) {
+  float surf = uTide + uTilt * vTW.x + uSlosh * (20.0 * sin(vTW.x * 0.010 + uTime * 1.9) + 8.0 * sin(vTW.x * 0.026 - uTime * 1.3));
+  if (vTW.y > surf) {
+    if (uLayer > 0.5) discard;
+    if (diffuseColor.a > 0.3) gl_FragColor = vec4(1.0, 1.0, 1.0, 0.2);
+  } else if (vTW.y > surf - 3.5 && diffuseColor.a > 0.3) {
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.88, 0.96, 1.0), 0.65);
+  }
+}
+`;
 const RIPFN = `
 vec3 ripH(vec2 p) {
   vec2 d = p - uRipC;
@@ -133,7 +153,7 @@ function easter(y) {
 // The menu's names for a run of events (a scene's in turn, or the star's moves): the item's title, a short line under
 // it saying what plays, and what the bar says while it runs.
 function runLabel(lk) {
-  if (lk === 'star') return { title: 'The star', sub: 'Tilts, taps, ripples, flips, spins, flies apart', bar: "The star's moves" };
+  if (lk === 'star') return { title: 'The star', sub: 'Tilts, taps, ripples, flips, spins, swings round, glints, drains and fills, comes apart, flies apart', bar: "The star's moves" };
   const names = LOOKS[lk].events.map((e) => EVENTS[e][0]);
   const sub = names.join(', then ');
   return { title: LOOKS[lk].label, sub: sub[0].toUpperCase() + sub.slice(1), bar: LOOKS[lk].label + ' events' };
@@ -391,7 +411,7 @@ export class Seasons {
     rim.position.set(700, -300, 300);
     scene.add(rim);
 
-    const U = { uTime: { value: 0 }, uWind: { value: 0 }, uHaze: { value: 0 }, uRip: { value: 0 }, uRipA: { value: 0 }, uRipC: { value: new T.Vector2() }, uScaleZ: { value: 1 } };
+    const U = { uTime: { value: 0 }, uWind: { value: 0 }, uHaze: { value: 0 }, uRip: { value: 0 }, uRipA: { value: 0 }, uRipC: { value: new T.Vector2() }, uScaleZ: { value: 1 }, uTide: { value: 1e4 }, uSlosh: { value: 0 }, uTilt: { value: 0 } };
     const { px, piece, paint, height, cover, rim: edge } = this.prepare();
     const painted = (x, y) => {
       x = Math.round(x); y = Math.round(y);
@@ -473,6 +493,9 @@ export class Seasons {
           sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uHaze = U.uHaze; sh.uniforms.uRip = U.uRip; sh.uniforms.uRipA = U.uRipA; sh.uniforms.uRipC = U.uRipC;
           sh.uniforms.uScaleZ = U.uScaleZ; sh.uniforms.uLayer = uLayer;
           sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform float uHaze;\nuniform float uRip;\nuniform float uRipA;\nuniform vec2 uRipC;\nuniform float uScaleZ;\nuniform float uLayer;\n' + RIPFN + sh.vertexShader.replace('#include <beginnormal_vertex>', NSHIFT).replace('#include <begin_vertex>', VSHIFT);
+          sh.uniforms.uTide = U.uTide; sh.uniforms.uSlosh = U.uSlosh; sh.uniforms.uTilt = U.uTilt;
+          sh.vertexShader = 'varying vec3 vTW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.fragmentShader = TIDE_HEAD + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + TIDE);
         };
         const sheet = new T.Mesh(geo, mat);
         sheet.position.z = b * LAYER_GAP;
@@ -506,6 +529,44 @@ export class Seasons {
       const tumble = new T.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, (rz * Math.PI) / 180);
       return { mesh, mats, walls, layers, baseN, home, out: new T.Vector3(dx, -dy, dz), tumble, cx, cy, base, art, ag, tex, x0, y0 };
     });
+    // The edge glint: a thin ribbon along each piece's outline, over its glass and relief, lit only where a
+    // bright spot with a fading tail runs along it. glintU[k] is how far round piece k the spot is (0 to 1.3, so the
+    // tail runs off the end); the ribbon is hidden otherwise. One quad per edge: where two overlap at a corner it
+    // flares, like a facet catching the light.
+    const glintU = PIECES.map(() => ({ value: -1 })), glintAmp = { value: 0 };
+    const glints = PIECES.map(([d], k) => {
+      const m = meshes[k], n = d.match(/-?[\d.]+/g).map(Number), pts = [];
+      for (let i = 0; i < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+      pts.push(pts[0]);
+      const len = [0];
+      for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const L = len[len.length - 1], HW = 8, Z = (LAYERS + 0.5) * LAYER_GAP, pos = [], ag = [], idx = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], sl = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / sl * HW, ny = (x1 - x0) / sl * HW, b = pos.length / 3;
+        [[x0 + nx, y0 + ny, len[i], 1], [x0 - nx, y0 - ny, len[i], -1], [x1 + nx, y1 + ny, len[i + 1], 1], [x1 - nx, y1 - ny, len[i + 1], -1]].forEach(([x, y, l, sd]) => { pos.push(x - m.cx, m.cy - y, Z); ag.push(l / L, sd); });
+        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
+      geo.setAttribute('aG', new T.BufferAttribute(new Float32Array(ag), 2));
+      geo.setIndex(idx);
+      const mat = new T.MeshStandardMaterial({ transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uHead = glintU[k]; sh.uniforms.uAmp = glintAmp;
+        sh.vertexShader = 'attribute vec2 aG;\nvarying vec2 vG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = aG;');
+        // A vivid blue glow with a thin white core at the head: the edges it runs along are the white glass cut lines,
+        // so a white glint alone vanishes into them.
+        sh.fragmentShader = 'varying vec2 vG;\nuniform float uHead;\nuniform float uAmp;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+          'float dd = uHead - vG.x;\nfloat g = dd >= 0.0 ? exp(-dd / 0.11) : exp(dd / 0.005);\nfloat flare = exp(-abs(dd) / 0.006);\nfloat across = 1.0 - vG.y * vG.y;\nfloat core = pow(across, 10.0) * smoothstep(0.3, 1.0, g) + flare * pow(across, 2.0);\n'
+          + 'gl_FragColor = vec4(mix(vec3(0.05, 0.45, 1.0), vec3(1.0), clamp(core * 1.4, 0.0, 1.0)), clamp(uAmp * (g * pow(across, 1.3) * 1.3 + flare * sqrt(across)), 0.0, 1.0));');
+      };
+      const gm = new T.Mesh(geo, mat);
+      gm.renderOrder = 60; gm.frustumCulled = false; gm.visible = false;
+      m.mesh.add(gm);
+      return gm;
+    });
+    // Shown (at no strength) for the first frame, so its shader is built with the star's, not on the first glint.
+    let glintWarm = true;
     const pieceAt = (x, y) => piece[Math.round(y) * SW + Math.round(x)];
     const tintPieces = (tint, nightGlass) => meshes.forEach((m) => {
       const g = m.ag, n = +nightGlass || 0, src = n >= 0.5 ? m.baseN : m.base;
@@ -1300,6 +1361,18 @@ export class Seasons {
       }
       g.drawImage(e.c, e.o, e.o, e.d, e.d);
     };
+    // Things on the star as stickers on the glass: what is drawn on a pane is drawn through that pane's turn,
+    // so it tips and foreshortens with the glass, and fades as the pane turns away (and is gone from behind). paneL,
+    // set each frame when on: per pane, how its glass maps a step in star pixels to the screen, relative to how it did
+    // at rest (paneN0), so at rest it is exactly the identity and nothing changes.
+    let paneL = null, paneN0 = null;
+    const onGlass = (g, k) => {
+      if (!paneL || !paneL[k]) return 1;
+      const L = paneL[k], det = L[0] * L[3] - L[1] * L[2];
+      if (det < 0.04) return 0;
+      g.transform(L[0], L[1], L[2], L[3], 0, 0);
+      return det < 0.3 ? smooth(det / 0.3) : 1;
+    };
     const drawFlower = (f, t, rain, at) => {
       const age = t - f.born;
       if (age <= 0) return;
@@ -1310,6 +1383,7 @@ export class Seasons {
       const g = fc;
       g.save();
       g.translate(x, y);
+      if (!at) { const vis = onGlass(g, f.k); if (vis <= 0) { g.restore(); return; } if (vis < 1) g.globalAlpha *= vis; }
       g.scale((at ? at[2] : s) * f.size * 2.1, (at ? at[2] : s) * f.size * 2.1);
       g.rotate(Math.sin(t * 1.3 + f.spin) * 0.08 + jolt * 0.35 * Math.sin(t * 12 + f.spin) + ringAt(f.sx, f.sy) * 0.3 + windUp * 0.15 * Math.sin(t * 9 + f.spin));
       { const rb = 1 + 0.18 * ringAt(f.sx, f.sy); g.scale(rb, rb); }
@@ -3494,7 +3568,12 @@ export class Seasons {
       if (this.cmd.move && !move) { move = { name: this.cmd.move, start: t, dur: MOVE_DUR[this.cmd.move] || 2 }; this.cmd.move = null; }
       // (Moves only while the scene is fully up or fully gone, never during a fade.)
       if (!RUN && !ev && !move && relStart === null && t >= nextMove && t > shakeAt + 2 && (phase === 'hold' || (phase === 'alone' && pres === 0))) {
-        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4 }, names = Object.keys(MOVES).filter((m) => m !== this.lastMove);
+        // The tidal fill only with the star alone (its empty glass ignores the scene's light). The dolly round and the
+        // exploded view too, unless what sits on the star is drawn on the glass (this.stick, the default): drawn upright
+        // it would show flat as the star turns.
+        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4, glint: 3.3, dolly: 5, explode: 6, tide: 10 };
+        const ALONE_ONLY = this.stick !== false ? ['tide'] : ['dolly', 'explode', 'tide'];
+        const names = Object.keys(MOVES).filter((m) => m !== this.lastMove && (pres === 0 || !ALONE_ONLY.includes(m)));
         const name = names[Math.floor(Math.random() * names.length)];
         this.lastMove = name;
         move = { name, start: t, dur: MOVES[name] };
@@ -3578,6 +3657,18 @@ export class Seasons {
         }
       }
       const mv = Math.max(breath, ripEnv);
+      // The dolly round: the relief rises and the star swings round to a
+      // three-quarter view, coming a little closer, and back. The exploded view: it rises and turns, and its pieces part
+      // in depth as solid blocks of relief, then close up with a click and settle. (Spreading the paint layers apart
+      // too was tried: each layer holds all the paint at least as dark as its tone, so the dark splats repeat in every
+      // one and it read as smeared copies.)
+      const mU = (name) => (move && move.name === name ? clamp01((t - move.start) / move.dur) : null);
+      const dU = mU('dolly'), dollyE = dU === null ? 0 : envelope(dU, 0.28, 0.28);
+      const xU = mU('explode'), xs = xU === null ? 0 : xU * move.dur;
+      let exSep = xU === null ? 0 : smooth((xs - 0.5) / 1.3) * (1 - smooth((xs - 3.9) / 1.2));
+      if (xU !== null && xs > 5.1) exSep -= 0.04 * Math.sin((xs - 5.1) * 22) * Math.exp(-(xs - 5.1) * 8);
+      const exE = xU === null ? 0 : envelope(xU, 0.12, 0.12);
+      raised = Math.max(raised, 0.85 * dollyE, exE);
             hemi.intensity = 0.35 * raised + 0.3 * ripEnv;
       key.intensity = 1.9 * raised + 3 * ripEnv;
       rim.intensity = 0.7 * raised;
@@ -3586,10 +3677,11 @@ export class Seasons {
       meshes.forEach((p, i) => {
         p.mats.forEach((m) => { m.emissiveIntensity = 1 - Math.max(0.55 * raised, 0.6 * mv); });
         p.walls.forEach((m) => { m.visible = raised > 0.01; m.opacity = smooth(raised * 4); });
-        p.mesh.scale.z = Math.max(0.03, raised * (1 + swell * 2.5));
+        p.mesh.scale.z = Math.max(0.03, raised * (1 + swell * 2.5)) * (1 + 1.6 * Math.max(exSep, dollyE));
         const jx = Math.sin(t * 47 + i * 1.7) * 5 * shake, jy = Math.cos(t * 53 + i * 2.3) * 4 * shake, apart = k + 0.09 * shake;
         p.mesh.position.set(p.home.x + p.out.x * apart + jx, p.home.y + p.out.y * apart + jy, p.out.z * k);
         p.mesh.rotation.set(p.tumble.x * k, p.tumble.y * k, p.tumble.z * k + Math.sin(t * 41 + i) * 0.035 * shake);
+        if (exSep !== 0) { p.mesh.position.x += p.out.x * 0.45 * exSep; p.mesh.position.y += p.out.y * 0.45 * exSep; p.mesh.position.z += p.out.z * 0.9 * exSep; }
         if (breath > 0 && i > 0) {
           // Each arm piece is hinged at the middle of the star like a petal: its outer end swings towards us, so the
           // star cups, and each arm, facing a different way, takes the light differently.
@@ -3650,6 +3742,47 @@ export class Seasons {
         root.rotation.y += ry;
         root.rotation.x += env * (Math.sin(Math.PI * u) * 0.12 - 0.05);
       } else this.lastRy = 0;
+      if (dollyE > 0) {
+        // Round to a three-quarter view, drifting a little further while there, and back; seen from a touch above.
+        root.rotation.y += -0.75 * dollyE - 0.12 * Math.sin(Math.PI * dU) * dollyE;
+        root.rotation.x += -0.14 * dollyE;
+      }
+      if (exE > 0) {
+        const turnE = envelope(xU, 0.22, 0.25);
+        root.rotation.y += 0.6 * turnE * (0.8 + 0.2 * Math.sin(Math.PI * xU));
+        root.rotation.x += -0.22 * turnE;
+      }
+      {
+        // The edge glint: round the middle star first, then round the five arms together (the arms' outlines start at
+        // matching corners, so it runs round them in step), with a slight turn as if the star catches the light.
+        const gU = mU('glint'), gs = gU === null ? 0 : gU * move.dur;
+        glintAmp.value = gU === null ? 0 : smooth(gs / 0.15) * (1 - smooth((gs - (move.dur - 0.25)) / 0.25));
+        glints.forEach((g, i) => {
+          const hd = gU === null ? -1 : i === 0 ? (gs < 1.6 ? 1.3 * easeInOut(gs / 1.6) : -1) : (gs > 1.1 && gs < 3.1 ? 1.3 * easeInOut((gs - 1.1) / 2) : -1);
+          glintU[i].value = hd; g.visible = hd > -0.5 || glintWarm;
+        });
+        glintWarm = false;
+        if (gU !== null) root.rotation.y += 0.05 * Math.sin(Math.PI * gU);
+      }
+      {
+        // The tidal fill: the paint drains slowly out from the top, the star stands empty a moment, then it fills back up
+        // from the bottom in surges, the surface tipping from side to side and settling as it rises. The star rocks a
+        // little too, and the surface (level in the world) lags it, so the paint seems to slosh about inside the glass.
+        const tU = mU('tide'), ts = tU === null ? 0 : tU * move.dur, TOP = 300, BOT = -330;
+        if (tU === null) { U.uTide.value = 1e4; U.uSlosh.value = 0; U.uTilt.value = 0; }
+        else {
+          const SW2 = (2 * Math.PI) / 1.7; // the slosh's period: 1.7 s
+          if (ts < 4.4) { const d = clamp01((ts - 0.4) / 4.0); U.uTide.value = TOP - (TOP - BOT) * (0.75 * d + 0.25 * easeInOut(d)); }
+          else if (ts < 5.3) U.uTide.value = BOT - 20;
+          else { const f = clamp01((ts - 5.3) / 3.9), g = f + 0.035 * Math.sin(f * Math.PI * 4); U.uTide.value = BOT + (TOP + 40 - BOT) * (0.75 * g + 0.25 * easeInOut(clamp01(g))); }
+          // The tip: a gentle slosh as it starts to drain, a bigger one as it pours back in, dying away as it fills.
+          const amp = ts < 5.3 ? 0.13 * smooth((ts - 0.3) / 1.0) * (1 - 0.4 * smooth((ts - 3.5) / 1.5)) : 0.32 * smooth((ts - 5.3) / 0.5) * Math.exp(-Math.max(0, ts - 6.4) * 0.55);
+          U.uTilt.value = amp * Math.sin(SW2 * ts);
+          U.uSlosh.value = ts < 5.3 ? 0.5 * smooth((ts - 0.3) / 1.0) : 0.5 + 0.7 * Math.exp(-Math.max(0, ts - 5.6) * 0.6);
+          root.rotation.z += 0.035 * Math.sin(SW2 * (ts + 0.35)) * envelope(tU, 0.08, 0.15);
+          if (ts > move.dur - 0.05) U.uTide.value = 1e4;
+        }
+      }
       key.position.set(Math.sin(ms * 0.0005) * 1000, 420 + Math.cos(ms * 0.00035) * 160, 380);
       if (mv > 0) key.position.lerp(keyLow.set(-1000, 520, 300), smooth(mv * 1.5));
       // (The wave's slopes self-shadow in streaks at that low angle without a little more bias.)
@@ -3682,7 +3815,7 @@ export class Seasons {
       root.position.x = shove;
       root.position.y = hopY;
       // (Breathing in, the whole star also comes a little towards us.)
-      root.position.z = 90 * breath;
+      root.position.z = 90 * breath + 60 * dollyE;
       root.scale.set(1 - sqY * 0.6, 1 + sqY, 1);
       hatRoot.scale.copy(root.scale);
       root.updateMatrixWorld(true);
@@ -4161,6 +4294,17 @@ export class Seasons {
       // ---- In front of the star.
       fc.setTransform(dpr, 0, 0, dpr, 0, 0);
       fc.clearRect(0, 0, w, h);
+      if (this.stick !== false) {
+        const M = meshes.map((m, k) => { const [ox, oy] = proj(k, m.cx, m.cy, 24), [ax, ay] = proj(k, m.cx + 100, m.cy, 24), [bx, by] = proj(k, m.cx, m.cy + 100, 24); return [(ax - ox) / 100, (ay - oy) / 100, (bx - ox) / 100, (by - oy) / 100]; });
+        if (!paneN0) paneN0 = M;
+        // Relative to rest: L times the inverse of the rest map (null where it hasn't moved at all, to leave it be).
+        paneL = M.map((L, k) => {
+          const R = paneN0[k];
+          if (L.every((v, i) => v === R[i])) return null;
+          const di = 1 / (R[0] * R[3] - R[1] * R[2]), i0 = R[3] * di, i1 = -R[1] * di, i2 = -R[2] * di, i3 = R[0] * di;
+          return [L[0] * i0 + L[2] * i1, L[1] * i0 + L[3] * i1, L[0] * i2 + L[2] * i3, L[1] * i2 + L[3] * i3];
+        });
+      } else paneL = null;
       // The shine: a soft band of light sweeping across the star's glass, top left to bottom right. shineAt(x, y) is how
       // much of it is on a point of the star (in star pixels) now, for what is on the star to catch it.
       const shineC = move && move.name === 'shine' ? -0.25 + 1.5 * easeInOut((t - move.start) / move.dur) : null;
