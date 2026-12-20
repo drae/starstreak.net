@@ -1,5 +1,7 @@
 {
     "extends": "astro/tsconfigs/strict",
+    // TypeScript 7 reads .astro files through this mapper, so `tsc` type checks them (in place of `astro check`)
+    "contentMappers": [{ "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }],
     "include": [".astro/types.d.ts", "**/*"],
     "exclude": ["dist"]
 }
