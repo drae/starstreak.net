@@ -6,9 +6,9 @@
 // Drawn on one 2D canvas. Everything that does not move (the snow patch, the tree, its decorations and the presents)
 // is painted once per size into two pictures, one by day and one by night, and blended between; each frame then adds
 // the sky, the fireworks, the snow on the boughs, the lights, the star and the falling snow. The snow patch, the
-// fireworks, the light patterns and the bulbs follow the scenes on the home page (scripts/seasons.js).
+// fireworks, the light patterns and the bulbs follow the scenes on the home page (scripts/seasons/engine.js).
+import { rand, pick, clamp01, smooth, easeOut, lerp, mixColour, tone } from './util.ts';
 
-type RGB = [number, number, number];
 type Pt = [number, number];
 
 /** Seconds each scene holds once it has fully come in, day then night, round and round (counting only while the page is
@@ -87,23 +87,8 @@ const SKY_NIGHT: [string, number][] = [
     ['#0a1330', 2],
 ];
 
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
-const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-    x = clamp01(x);
-    return x * x * (3 - 2 * x);
-};
-const easeOut = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-function hex(h: string): RGB {
-    const n = parseInt(h.slice(1), 16);
-    return [n >> 16, (n >> 8) & 255, n & 255];
-}
-const mixRGB = (a: RGB, b: RGB, k: number): RGB => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-const rgba = (c: RGB, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
 /** A colour lightened (k > 0) or darkened (k < 0). */
-const shade = (h: string, k: number) => rgba(mixRGB(hex(h), k > 0 ? [255, 255, 255] : [0, 0, 0], Math.abs(k)));
+const shade = tone;
 const canvas = (w: number, h: number) => {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.ceil(w));
@@ -592,7 +577,7 @@ export function startJohn({ canvas: view, onLayout, onPhase, still = false }: Jo
     function paintDeco(s: CanvasRenderingContext2D, { x, y, r, kind, col, shine }: Deco) {
         const [c0, glassHi] = GLASS[col];
         // The duller the glass, the more its highlight takes its own colour.
-        const hi = rgba(mixRGB(hex(c0), hex(glassHi), clamp01(0.3 + 0.55 * shine)));
+        const hi = mixColour(c0, glassHi, clamp01(0.3 + 0.55 * shine));
         const thread = (len: number) => {
             s.strokeStyle = 'rgba(225,205,140,0.85)';
             s.lineWidth = Math.max(0.6, r * 0.07);
@@ -1321,8 +1306,8 @@ export function startJohn({ canvas: view, onLayout, onPhase, still = false }: Jo
                     my = (tip[1] + notch[1]) / 2;
                 const lit = clamp01(0.5 - (mx * 0.7 + my * 0.7) / r);
                 const gr = s.createLinearGradient(0, 0, tip[0], tip[1]);
-                gr.addColorStop(0, rgba(mixRGB([255, 236, 150], [255, 250, 220], lit)));
-                gr.addColorStop(1, rgba(mixRGB([200, 130, 20], [255, 214, 90], lit)));
+                gr.addColorStop(0, mixColour('rgb(255,236,150)', 'rgb(255,250,220)', lit));
+                gr.addColorStop(1, mixColour('rgb(200,130,20)', 'rgb(255,214,90)', lit));
                 s.fillStyle = gr;
                 s.beginPath();
                 s.moveTo(0, 0);

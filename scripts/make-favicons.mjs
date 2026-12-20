@@ -13,14 +13,9 @@
 //   site.webmanifest      names the 192, 512 and maskable icons
 // The gaps between the star's pieces stay see-through, as in the logo.
 // A source bigger than 512 px gives sharper large icons; the default one is 200 px, so those are scaled up.
-import { createRequire } from 'node:module';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-const require = createRequire(import.meta.url);
-const sharp = require(
-    require.resolve('sharp', { paths: [join(import.meta.dirname, '../node_modules/.pnpm/node_modules')] }),
-);
+import sharp from 'sharp';
 
 const PUB = join(import.meta.dirname, '../public');
 const SRC = process.argv[2] ?? join(PUB, 'starstreak-splash-white-removed-200x-trans.png');

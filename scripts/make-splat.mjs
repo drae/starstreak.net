@@ -1,25 +1,21 @@
-// Precomputes the paint splatter move's data from public/splash.jpg and the star's pieces (in src/scripts/seasons.js):
+// Precomputes the paint splatter move's data from public/splash.jpg and the star's pieces (src/scripts/seasons/star/pieces.ts):
 //   splat.png  - map, a pixel a star pixel: red, when (0 to 1 through the throwing) each spot of paint lands; green, when
-//                (0 to 1 through the wiping) the cloth that first cleans the old paint off reaches it
+//                (0 to 1 through the wiping) the wipe that first cleans the old paint off reaches it
 //   splat.json - the colours in painting order, each flick's direction, the larger drops (for the drops in flight), and
-//                the cloth's path
+//                the wipe's path
 // The paint is sorted into its colours, lightest first (the darker paint sits on top, as in the relief). Each colour is
 // one flick of a brush across the star: every separate splat of that colour lands as the flick sweeps over it, almost
-// at once, spreading out from its middle in a few hundredths of a second. Before that a cloth wipes the star clean in
+// at once, spreading out from its middle in a few hundredths of a second. Before that the star is wiped clean in
 // back-and-forth strokes from the top down, as a window is cleaned.
 // Usage: node scripts/make-splat.mjs [out dir, default public]
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import sharp from 'sharp';
+import { MathUtils } from 'three';
+import { PIECES, SPLASH_AT, SW, SH } from '../src/scripts/seasons/star/pieces.ts';
 
-const require = createRequire(import.meta.url);
-const sharp = require(
-    require.resolve('sharp', { paths: [join(import.meta.dirname, '../node_modules/.pnpm/node_modules')] }),
-);
 const OUT = process.argv[2] ?? join(import.meta.dirname, '../public');
-const SW = 794,
-    SH = 756,
-    W = SW,
+const W = SW,
     H = SH;
 const K = 5,
     SLOT = 0.85,
@@ -28,27 +24,23 @@ const K = 5,
     GROW = 0.05;
 
 // Deterministic, so the output only changes when the art does.
+// (Mulberry32, seed 7: the first call sets the seed and returns its first number.)
 let seed = 7;
 const rnd = () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    const v = MathUtils.seededRandom(seed);
+    seed = undefined;
+    return v;
 };
 
-// The art as the engine places it (drawn at -70, -71, 898 across), and the pieces' coverage.
+// The art as the engine places it (SPLASH_AT), and the pieces' coverage.
 const lum = (r, g, b) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 const px = await sharp(join(import.meta.dirname, '../public/splash.jpg'))
-    .resize(898, 898)
-    .extract({ left: 70, top: 71, width: SW, height: SH })
+    .resize(SPLASH_AT.size, SPLASH_AT.size)
+    .extract({ left: -SPLASH_AT.x, top: -SPLASH_AT.y, width: SW, height: SH })
     .ensureAlpha()
     .raw()
     .toBuffer();
-const src = readFileSync(join(import.meta.dirname, '../src/scripts/seasons.js'), 'utf8');
-const pieces = src
-    .slice(src.indexOf('const PIECES = ['), src.indexOf('];', src.indexOf('const PIECES = [')))
-    .match(/'M[^']*'/g)
-    .map((s) => s.slice(1, -1));
+const pieces = PIECES.map(([d]) => d);
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}">${pieces.map((d) => `<path d="${d}" fill="#fff"/>`).join('')}</svg>`;
 const cov = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer();
 
@@ -197,8 +189,9 @@ for (let pass = 0; pass < 3; pass++) {
     }
     T.set(T2);
 }
-// The cloth: a rounded pad swept along back-and-forth strokes, four rows from the top down, each curving into the
-// next at the end (where the strokes join), wobbling a little; for each pixel, the first moment (0 to 1) its slightly ragged edge covers it.
+// The wipe: a rounded pad swept along back-and-forth strokes, four rows from the top down, each curving into the
+// next at the end (where the strokes join), wobbling a little; for each pixel, the first moment (0 to 1) its slightly
+// ragged edge covers it. (Only its effect on the paint shows: no cloth is drawn.)
 const ROWS = 4,
     CR = 125,
     path = [];
@@ -245,9 +238,7 @@ const data = {
     len: LEN,
     colours: order.map((k) => hex(C[k])),
     flicks: flicks.map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]),
-    cloth: { r: CR, path: path.map(([x, y]) => [Math.round(x), Math.round(y)]) },
     drops,
 };
-const { writeFileSync } = await import('node:fs');
 writeFileSync(join(OUT, 'splat.json'), JSON.stringify(data));
 console.log(`splat.png ${W}x${H}, ${drops.length} drops, colours ${data.colours.join(' ')}`);

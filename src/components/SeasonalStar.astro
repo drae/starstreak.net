@@ -1,15 +1,14 @@
 ---
 // The star with its scene for the date. The SVG star (IdleStar) shows at first paint and stays for anyone who asks for
 // reduced motion or has no WebGL; otherwise it shows in the 3D star's frosted look while the three.js engine
-// (scripts/seasons.js) loads after first paint, and the engine takes over once it has drawn. The star is alone at
+// (scripts/seasons/engine.js) loads after first paint, and the engine takes over once it has drawn. The star is alone at
 // first, then the date's scene fades in, stays a while and fades out again.
 // The menu at the bottom right shows the other scenes and events out of season, or a tour of them all.
 import IdleStar from './IdleStar.astro';
-import { LOOKS, YEAR_ORDER, runLabel } from '../scripts/seasons.js';
+import { SCENES, YEAR_ORDER, runLabel } from '../scripts/seasons/scenes/index.ts';
 
-type Look = { label: string; events: string[] };
 // Through the year, from New Year to Christmas.
-const looks = YEAR_ORDER.map((id) => [id, (LOOKS as Record<string, Look>)[id]] as const);
+const looks = YEAR_ORDER.map((id) => [id, SCENES[id]] as const);
 const scenes = looks.map(([id, l]) => ({ id, label: l.label }));
 // Each scene's events one after another (round and round), and the star's own moves.
 const moments = [
@@ -80,15 +79,14 @@ const moments = [
     async function start() {
         // No WebGL after all (a blocked GPU, say), or the engine won't load: the plain SVG star stays.
         const probe = document.createElement('canvas');
-        let engineModule: typeof import('../scripts/seasons.js') | undefined;
+        let engineModule: typeof import('../scripts/seasons/engine.js') | undefined;
         if (probe.getContext('webgl2') || probe.getContext('webgl'))
-            engineModule = await import('../scripts/seasons.js').catch(() => undefined);
+            engineModule = await import('../scripts/seasons/engine.js').catch(() => undefined);
         if (!engineModule) {
             root.classList.remove('will-live');
             return;
         }
-        const { Seasons, LOOKS, lookFor } = engineModule;
-        const looks = LOOKS as Record<string, { label: string }>;
+        const { Seasons, SCENES: looks, lookFor } = engineModule;
         const today = `${looks[lookFor(new Date())].label} (today)`;
         items.find((b) => b.dataset.select === 'auto')!.textContent = today;
 
@@ -216,7 +214,7 @@ const moments = [
     }
 
     /* The SVG star at the engine's size and place, so the hand-over doesn't jump. --s is one star pixel on screen.
-       The engine (seasons.js start(), fit) lays out at s = 0.5 and scales by k = 2 --s, with a ground strip of 100k and
+       The engine (seasons/engine.js start(), fit) lays out at s = 0.5 and scales by k = 2 --s, with a ground strip of 100k and
        the star's centre 18k below the middle of the rest: so --s is the smaller of 0.66 w / 794 and
        0.68 h / 756 / (1 + 200 * 0.68 / 756), and the centre is 32k = 64 --s above the middle of the screen. */
     .seasonal :global(.logo) {
