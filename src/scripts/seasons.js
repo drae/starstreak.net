@@ -3915,82 +3915,79 @@ export class Seasons {
         bc.fillStyle = halo; bc.fillRect(0, 0, w, h);
         const au = on('aurora');
         if (au > 0.01) {
-          // An aurora, as photographs show them: broad soft curtains of tall rays sweeping across the sky, one dipping
-          // towards the horizon on the left and swinging up and over to the right, a wide low band behind it on the
-          // right. Each ray is soft green low down, through a pale blue-green into purple and pink high up, leaning in
-          // towards a point overhead; they overlap into streaks with the stars showing through. Some stretches run more
-          // to purple and pink. The brightness ripples along the curtain; it brightens and quickens mid-event.
-          // Cheap: drawn at a quarter of the size into its own canvas, every other frame (it moves slowly), with a soft
-          // glow made from the same picture shrunk, then laid onto the sky in one go.
-          if (!this.auRay) {
-            const mk = (stops) => {
-              const c = document.createElement('canvas'); c.width = 16; c.height = 128;
-              const g = c.getContext('2d'), gr = g.createLinearGradient(0, 128, 0, 0);
-              stops.forEach(([o2, c2]) => gr.addColorStop(o2, c2));
-              g.fillStyle = gr; g.fillRect(0, 0, 16, 128);
-              g.globalCompositeOperation = 'destination-in';
-              const hm = g.createLinearGradient(0, 0, 16, 0);
-              hm.addColorStop(0, 'rgba(0,0,0,0)'); hm.addColorStop(0.5, 'rgba(0,0,0,1)'); hm.addColorStop(1, 'rgba(0,0,0,0)');
-              g.fillStyle = hm; g.fillRect(0, 0, 16, 128);
-              return c;
-            };
-            const ends = [
-              mk([[0, 'rgba(110,255,140,0)'], [0.08, 'rgba(130,255,150,0.6)'], [0.24, 'rgba(100,245,150,0.62)'], [0.45, 'rgba(100,220,170,0.4)'], [0.65, 'rgba(150,140,225,0.3)'], [0.85, 'rgba(200,100,210,0.16)'], [1, 'rgba(200,100,210,0)']]),
-              mk([[0, 'rgba(110,255,140,0)'], [0.08, 'rgba(130,255,150,0.5)'], [0.2, 'rgba(120,225,170,0.45)'], [0.38, 'rgba(160,120,235,0.45)'], [0.62, 'rgba(225,95,200,0.32)'], [0.85, 'rgba(235,110,190,0.14)'], [1, 'rgba(235,110,190,0)']]),
+          // An aurora after the user's reference photo: broad, soft, blurred columns of light hanging in the sky, mostly
+          // green and teal, bluer lower down, with now and then a purple-pink one hanging lower; dark gaps between them
+          // where the stars show. The sky darkens a little behind them. The columns drift, widen and narrow, and their
+          // brightness wanders; they brighten and quicken mid-event.
+          // Cheap: about a dozen soft column pictures (made once) drawn into a canvas a tenth of the page's size, then
+          // laid onto the sky in one go, stretched; the stretching is the blur.
+          if (!this.auCol) {
+            const PAL = [
+              [[0, 'rgba(120,220,90,0)'], [0.28, 'rgba(120,225,100,0.95)'], [0.5, 'rgba(75,205,140,0.8)'], [0.78, 'rgba(60,140,195,0.28)'], [1, 'rgba(60,100,190,0)']],
+              [[0, 'rgba(85,210,195,0)'], [0.28, 'rgba(85,215,200,0.9)'], [0.52, 'rgba(70,170,215,0.72)'], [0.8, 'rgba(80,115,215,0.26)'], [1, 'rgba(80,90,200,0)']],
+              [[0, 'rgba(180,110,230,0)'], [0.3, 'rgba(190,95,220,0.95)'], [0.58, 'rgba(215,90,195,0.8)'], [0.84, 'rgba(150,80,200,0.3)'], [1, 'rgba(120,70,180,0)']],
             ];
-            // Five steps from the green ray to the purple-pink one, blended once, so each ray is a single draw.
-            this.auRay = [0, 0.25, 0.5, 0.75, 1].map((m) => { const c = document.createElement('canvas'); c.width = 16; c.height = 128; const g = c.getContext('2d'); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - m; g.drawImage(ends[0], 0, 0); g.globalAlpha = m; g.drawImage(ends[1], 0, 0); return c; });
-            this.auCv = document.createElement('canvas'); this.auGl = document.createElement('canvas'); this.auPh = 0;
+            // Soft across, with a few faint streaks inside, as in the photo.
+            const prof = [];
+            for (let x = 0; x < 32; x++) prof.push(Math.exp(-(((x - 15.5) / 10.5) ** 2)) * (0.72 + 0.28 * vnoise(x * 0.45, 5.3)));
+            this.auCol = PAL.map((stops) => {
+              const c = document.createElement('canvas'); c.width = 32; c.height = 96;
+              const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 96);
+              stops.forEach(([o2, c2]) => gr.addColorStop(o2, c2));
+              g.fillStyle = gr; g.fillRect(0, 0, 32, 96);
+              const im = g.getImageData(0, 0, 32, 96);
+              for (let i = 0; i < 32 * 96; i++) im.data[i * 4 + 3] *= prof[i % 32];
+              g.putImageData(im, 0, 0);
+              return c;
+            });
+            this.auCv = document.createElement('canvas'); this.auPh = 0;
           }
           const fA = ev && ev.name === 'aurora' ? (t - ev.start) / ev.dur : 0.5, surge = Math.exp(-(((fA - 0.55) / 0.14) ** 2));
-          this.auPh += dt * (0.2 + 0.45 * surge);
-          const AQ = 4, cv = this.auCv, gl = this.auGl, cw2 = Math.ceil((w * dpr) / AQ), ch2 = Math.ceil((h * dpr) / AQ);
+          this.auPh += dt * (0.16 + 0.3 * surge);
+          const AQ = 10, cv = this.auCv, cw2 = Math.ceil(w / AQ), ch2 = Math.ceil(h / AQ);
           const resized = cv.width !== cw2 || cv.height !== ch2;
-          if (resized) { cv.width = cw2; cv.height = ch2; gl.width = Math.ceil(cw2 / 5); gl.height = Math.ceil(ch2 / 5); }
-          // Redrawn every frame (so it moves smoothly), except at the lowest quality.
+          if (resized) { cv.width = cw2; cv.height = ch2; }
+          // Redrawn every frame (it is cheap), every other frame at the lowest quality.
           if (resized || Q > 0 || frame % 2 === 0) {
             const ph2 = this.auPh, ag = cv.getContext('2d');
             ag.setTransform(1, 0, 0, 1, 0, 0); ag.clearRect(0, 0, cw2, ch2);
+            ag.setTransform(1 / AQ, 0, 0, 1 / AQ, 0, 0);
             ag.globalCompositeOperation = 'lighter';
-            const RX = w * 0.5, RY = -H0 * 1.3, k3 = dpr / AQ, wR = 30 * s;
-            // Layered, as they usually are: a faint high curtain at the back, the main one sweeping across in a gentle S,
-            // one lower and in front on the left, and a low band far off on the right. [x(u), y(u), ray length, brightness, rays]
-            const ribbons = [
-              [(u) => w * (-0.1 + 1.2 * u) + w * 0.03 * Math.sin(u * 9 + ph2 * 0.2),
-                (u) => H0 * (0.16 + 0.05 * Math.sin(u * 4 + 1 + t * 0.12)), () => H0 * 0.26, 0.45, 110],
-              [(u) => w * (-0.12 + 1.24 * u) + w * 0.035 * Math.sin(u * 11 + ph2 * 0.25) + w * 0.01 * Math.sin(u * 29 - ph2 * 0.35),
-                (u) => H0 * (0.42 - 0.2 * u + 0.07 * Math.sin(u * 6.5 + 0.6 + t * 0.15)), (u) => H0 * (0.3 + 0.08 * Math.sin(u * 5 + 2)), 0.85, 170],
-              [(u) => w * (-0.1 + 0.75 * u) + w * 0.025 * Math.sin(u * 10 + 2 + ph2 * 0.3),
-                (u) => H0 * (0.56 - 0.1 * u + 0.04 * Math.sin(u * 7 + 3 + t * 0.18)), () => H0 * 0.24, 0.6, 110],
-              [(u) => w * (0.45 + 0.7 * u) + w * 0.02 * Math.sin(u * 9 + ph2 * 0.3),
-                (u) => H0 * (0.68 - 0.08 * u + 0.03 * Math.sin(u * 7 + t * 0.2)), () => H0 * 0.2, 0.4, 70],
-            ];
-            const step = Q === 0 ? 2 : 1;
-            ribbons.forEach(([fx, fy, fl, kb, n], ri) => {
-              for (let i2 = 0; i2 <= n; i2 += step) {
-                const u = i2 / n, ends = smooth(u / 0.12) * smooth((1 - u) / 0.12);
-                const str = Math.pow(vnoise(u * 34 - ph2 * 0.8, 3.1 + ri * 5), 1.6), bands = 0.35 + 0.65 * vnoise(u * 7 + ph2 * 0.3, 8.7 + ri);
-                const a = Math.min(1, au * kb * ends * (0.2 + 0.8 * str) * bands * (0.8 + 0.4 * surge) * step);
-                if (a < 0.02) continue;
-                const x = fx(u), y = fy(u), L = fl(u) * (0.7 + 0.5 * vnoise(u * 20 + ph2 * 0.2, 1.7 + ri)), ang = Math.atan2(RY - y, RX - x) + Math.PI / 2;
-                const ca = Math.cos(ang), sa = Math.sin(ang);
-                ag.setTransform(ca * k3, sa * k3, -sa * k3, ca * k3, x * k3, y * k3);
-                // Blended between the green and the purple-pink ray along the curtain, not switched.
-                const m = smooth((vnoise(u * 4 + ph2 * 0.05, 11 + ri) - 0.42) / 0.3);
-                ag.globalAlpha = a;
-                ag.drawImage(this.auRay[Math.round(m * 4)], -wR / 2, -L, wR, L);
+            // A faint green-teal haze along the top, which the columns hang from.
+            const hz = ag.createLinearGradient(0, 0, 0, H0 * 0.4);
+            hz.addColorStop(0, `rgba(70,170,130,${0.1 * au})`); hz.addColorStop(1, 'rgba(70,170,130,0)');
+            ag.globalAlpha = 1; ag.fillStyle = hz; ag.fillRect(0, 0, w, H0 * 0.4);
+            // Ribbons, as in the photo: soft columns side by side along a few curtains whose tops wave across the sky, so
+            // they join into bands, brighter and dimmer in stretches (which still read as columns). The main curtain right
+            // across, high; a fainter one behind it, higher; and a lower one to the right, running to purple and pink. Each
+            // hangs to above the far edge of the snow. [start, span, top, wave, length, brightness, colour bias]
+            const HZ = gy - gry, sp = Math.max(14, w / 28);
+            [[-0.1, 1.2, 0.12, 0.14, 0.42, 1, 0], [-0.05, 1.1, -0.04, 0.08, 0.34, 0.45, 0.4], [0.5, 0.65, 0.42, 0.06, 0.32, 0.7, 0.8]].forEach(([u0, span, ty, wav, ln, kb, cb], ri) => {
+              const n = Math.ceil((w * span) / sp);
+              for (let i = 0; i <= n; i++) {
+                const u = i / n, ends = smooth(u / 0.15) * smooth((1 - u) / 0.15);
+                const br = au * kb * ends * (0.15 + 0.85 * smooth((vnoise(u * 7 - ph2 * 0.35, 4.6 + ri * 7) - 0.15) / 0.5)) * (0.85 + 0.3 * surge);
+                if (br < 0.03) continue;
+                const x = w * (u0 + span * u) + sp * 0.4 * Math.sin(ph2 * 0.6 + i * 2.3);
+                const top = HZ * (ty + wav * Math.sin(u * 5.5 * span + 0.8 + ri * 2 + ph2 * 0.12) + 0.4 * wav * Math.sin(u * 13 * span - ph2 * 0.2 + ri));
+                const len = Math.min(HZ * (ln + 0.18 * vnoise(u * 4 + ph2 * 0.1, 2.3 + ri)), HZ * 0.98 - top);
+                // 0 green, 1 teal, 2 purple-pink, wandering along the curtain.
+                const m = Math.min(1.999, cb + 1.3 * vnoise(u * 2.4 * span + ph2 * 0.05, 12.5 + ri));
+                const wd = sp * (2.2 + 0.8 * vnoise(u * 9 + ph2 * 0.25, 9.1 + ri));
+                if (x + wd / 2 < 0 || x - wd / 2 > w) continue;
+                const i0 = Math.floor(m), f = m - i0;
+                if (f < 0.97) { ag.globalAlpha = br * (1 - f) * 0.65; ag.drawImage(this.auCol[i0], x - wd / 2, top, wd, len); }
+                if (f > 0.03) { ag.globalAlpha = br * f * 0.65; ag.drawImage(this.auCol[i0 + 1], x - wd / 2, top, wd, len); }
               }
             });
-            const gg2 = gl.getContext('2d'); gg2.clearRect(0, 0, gl.width, gl.height); gg2.drawImage(cv, 0, 0, gl.width, gl.height);
           }
           bc.save();
-          const wash = bc.createLinearGradient(0, 0, 0, H0 * 0.7);
-          wash.addColorStop(0, `rgba(120,90,200,${0.08 * au})`); wash.addColorStop(0.6, `rgba(60,200,150,${0.06 * au})`); wash.addColorStop(1, 'rgba(60,200,150,0)');
-          bc.fillStyle = wash; bc.fillRect(0, 0, w, H0 * 0.7);
+          // The sky darkens behind it, to the deep blue of a night sky.
+          const dk = bc.createLinearGradient(0, 0, 0, H0 * 0.8);
+          dk.addColorStop(0, `rgba(12,18,42,${0.42 * au})`); dk.addColorStop(0.6, `rgba(14,20,46,${0.22 * au})`); dk.addColorStop(1, 'rgba(14,20,46,0)');
+          bc.fillStyle = dk; bc.fillRect(0, 0, w, H0 * 0.8);
           bc.globalCompositeOperation = 'lighter';
-          bc.imageSmoothingQuality = 'high';
-          bc.globalAlpha = 0.6; bc.drawImage(gl, 0, 0, w, h);
-          bc.globalAlpha = 1; bc.drawImage(cv, 0, 0, w, h);
+          bc.drawImage(this.auCv, 0, 0, w, h);
           bc.restore();
         }
         if (ev && ev.name === 'shooting') {
@@ -5223,14 +5220,14 @@ export class Seasons {
         fc.save(); fc.globalAlpha = pres; fc.fillStyle = haze; fc.fillRect(0, gy - gry * 1.6, w, gry * 2.6); fc.restore();
         // The aurora's light, faintly on the snow.
         const au2 = on('aurora');
-        if (au2 > 0.01 && this.auGl) {
+        if (au2 > 0.01 && this.auCv) {
           // The aurora's glow on the snow: its soft picture turned over below the far edge of the ground, squashed, faint.
           const hz = gy - gry;
           fc.save();
           fc.beginPath(); fc.ellipse(gx, gy, grx, gry, 0, 0, Math.PI * 2); fc.clip();
           fc.globalAlpha = 0.45 * au2 * pres;
           fc.translate(0, hz); fc.scale(1, -0.35); fc.translate(0, -H0 * 0.52);
-          fc.drawImage(this.auGl, 0, 0, w, h);
+          fc.drawImage(this.auCv, 0, 0, w, h);
           fc.restore();
         }
         if (au2 > 0.01) { fc.save(); fc.translate(gx, gy); fc.scale(1, gry / grx); const rg = fc.createRadialGradient(0, 0, 0, 0, 0, grx); rg.addColorStop(0, `rgba(90,230,160,${0.05 * au2 * pres})`); rg.addColorStop(1, 'rgba(90,230,160,0)'); fc.fillStyle = rg; fc.fillRect(-grx, -grx, grx * 2, grx * 2); fc.restore(); }
