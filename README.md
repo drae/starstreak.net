@@ -38,9 +38,10 @@ quality, and the engine drops a level itself if frames are slow. `?q=high`, `?q=
 the console says which one runs and why.
 
 `src/components/IdleStar.astro` is the plain SVG star underneath: six pieces of the splash image (`public/splash.jpg`),
-each clipped to one part of the logo. It is what visitors see who ask for reduced motion or have no WebGL, and every 20
-to 60 seconds it plays one of five animations: a shooting star, the paint swirling inside the outline, the points
-bursting apart, a paint drip, or sparkles. Nothing plays while the tab is hidden or for visitors who ask for reduced
+each clipped to one part of the logo. It shows from first paint: frosted like the 3D star while the engine loads (so the
+hand-over doesn't show), and plain for visitors who ask for reduced motion or have no WebGL. Every 20 to 60 seconds it
+plays one of five animations: a shooting star, the paint swirling inside the outline, the points bursting apart, a
+paint drip, or sparkles. Nothing plays while the tab is hidden or for visitors who ask for reduced
 motion. Add `#idle-demo` to the URL to see them every few seconds.
 
 The images in `public/` other than the splash are linked to from elsewhere, so keep their names.

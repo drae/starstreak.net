@@ -54,6 +54,21 @@ const sparkles = [
 <div class="idle-star">
     <svg class="logo" viewBox="0 0 794 756" role="img" aria-label="starstreak.net">
         <defs>
+            <!-- The 3D star's look at rest: the white is frosted glass (20 % white) and the paint shows where the splash
+                 is darker than 0.93 luminance, as in seasons.js prepare(): alpha = (0.93 - L) / 0.08. SeasonalStar turns
+                 it on while the 3D star is coming, so the hand-over doesn't blip. -->
+            <filter id="star-frost" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+                <feColorMatrix
+                    type="matrix"
+                    values="0.95 0 0 0 0  0 0.965 0 0 0  0 0 0.97 0 0  -2.6575 -8.94 -0.9025 0 11.625"
+                    result="paint"
+                ></feColorMatrix>
+                <feFlood flood-color="#fff" flood-opacity="0.2"></feFlood>
+                <feMerge>
+                    <feMergeNode></feMergeNode>
+                    <feMergeNode in="paint"></feMergeNode>
+                </feMerge>
+            </filter>
             {pieces.map((p) => (
                 <clipPath id={`star-${p.id}`}>
                     <path d={p.d} />
