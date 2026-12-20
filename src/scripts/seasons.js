@@ -1314,8 +1314,9 @@ export class Seasons {
       g.rotate(Math.sin(t * 1.3 + f.spin) * 0.08 + jolt * 0.35 * Math.sin(t * 12 + f.spin) + ringAt(f.sx, f.sy) * 0.3 + windUp * 0.15 * Math.sin(t * 9 + f.spin));
       { const rb = 1 + 0.18 * ringAt(f.sx, f.sy); g.scale(rb, rb); }
       if (kind === 'thistle') {
-        // Upright, with its spiny leaves; the tuft grows as it opens.
-        thistleHead(g, open, 1.25, col, mid, true);
+        // Upright, with its spiny leaves; the tuft grows as it opens. The whole thistle grows in and shrinks away with
+        // the flower's life, like the other flowers (scaling only the tuft left the cup and leaves popping in and out).
+        thistleHead(g, open, 1.25 * Math.max(0.001, easeOut(grow)), col, mid, true);
         g.restore();
         return;
       }
@@ -1517,8 +1518,10 @@ export class Seasons {
         }
         g.fillStyle = '#b8a670'; g.beginPath(); g.arc(0, 0, sz * 0.07, 0, Math.PI * 2); g.fill();
       } else if (st.kind === 'thistle') {
-        // A tall thistle's head, upright on its stem.
-        thistleHead(g, o, sz / 24, st.col || '#a764cc', st.mid || '#5e2d82', false);
+        // A tall thistle's head, upright on its stem, swelling out of the bud as it opens rather than appearing whole.
+        g.save(); g.globalAlpha *= Math.min(1, o * 3);
+        thistleHead(g, o, (sz / 24) * (0.4 + 0.6 * o), st.col || '#a764cc', st.mid || '#5e2d82', false);
+        g.restore();
       } else if (st.kind === 'daisy') {
         // Ox-eye daisy: a ring of thin white petals and a domed yellow middle.
         const n = 18;
