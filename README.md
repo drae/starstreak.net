@@ -48,6 +48,7 @@ The images in `public/` other than the splash are linked to from elsewhere, so k
 
 ## Deployment
 
-`wrangler.jsonc` holds the Worker's settings. Cloudflare builds and deploys on every push to `main` (Workers Builds,
+`wrangler.jsonc` holds the Worker's settings. `public/_headers` tells Cloudflare to let browsers cache the hashed files under `/_astro` for a
+year. Cloudflare builds and deploys on every push to `main` (Workers Builds,
 connected to this repository): build command `pnpm build`, deploy command `pnpm exec wrangler deploy`. `pnpm run deploy`
 (not `pnpm deploy`, which is a pnpm command of its own) does the same by hand.
