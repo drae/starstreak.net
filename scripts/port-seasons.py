@@ -11,6 +11,8 @@ def rep(a, b, n=1):
     body = body.replace(a, b)
 
 rep("const SPLASH = '/_blob/f6167e1b7ce19d556856fc9faed2702a';", "const SPLASH = '/splash.jpg';")
+# The paint splatter's precomputed data (scripts/make-splat.mjs), where the board has it.
+body = re.sub(r"const SPLAT_MAP = '/_blob/\w+', SPLAT_DATA = '/_blob/\w+';", "const SPLAT_MAP = '/splat.png', SPLAT_DATA = '/splat.json';", body)
 rep("    const T = window.THREE;\n", "    const T = THREE;\n")
 rep("class Component extends DCLogic {\n  constructor(props) {\n    super(props);\n    this.state = { look: lookFor(new Date()), mode: 'auto', menuOpen: false };",
     "export class Seasons {\n  /** @param {{ mode?: string, startIn?: boolean, quality?: number, onState?: (state: { look: string, mode: string }) => void, onReady?: () => void, onSlow?: (quality: number, medianFrameMs: number) => void }} [options] */\n  constructor({ mode = 'auto', startIn = false, quality = 2, onState, onReady, onSlow } = {}) {\n    this.state = { look: lookFor(new Date()), mode };\n    this.startIn = startIn;\n    this.fit = true;\n    this.quality = quality;\n    this.onSlow = onSlow;\n    this.onState = onState;\n    this.onReady = onReady;")

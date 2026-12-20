@@ -10,6 +10,9 @@ const THREE = { WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Points, Sh
 
 
 const SPLASH = '/splash.jpg';
+// The paint splatter's data, made offline by scripts/make-splat.mjs (in the site's repo) from the splash and the pieces:
+// a map of when each spot of paint lands, and the colours, flicks and larger drops.
+const SPLAT_MAP = '/splat.png', SPLAT_DATA = '/splat.json';
 // How much of the white in the star shows: it is frosted glass, over a blurred copy of the sky behind it.
 const GLASS = 0.2, GLASS_NIGHT = 0.07;
 // Christmas: strings of lights on the star in place of the Santa hat. 'wrap': coiled round each arm, crossing the face
@@ -17,10 +20,13 @@ const GLASS = 0.2, GLASS_NIGHT = 0.07;
 const XMAS_LIGHTS = 'wrap';
 // The sequence: the star alone first, then its scene fades in, stays a while and fades out again.
 // Seconds: FIRST alone at the start, FADE in or out, HOLD on show, ALONE between showings; TOUR_* when touring every scene.
+// Neither ends mid-animation: once HOLD is up the scene plays one more full round of its events (not when touring), then
+// stays until all is still (SETTLE seconds of nothing playing), and the
+// star alone plays one move of its own (MOVE_IN after the fade), then rests, and ALONE is only the least it stays.
 // The star's moves (seconds), and the order the menu's run of them goes in (ending with its rise and flying apart).
-const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4, dolly: 5, explode: 6, glint: 3.3, tide: 10, constellation: 8 };
-const STAR_RUN = ['tilt', 'breathe', 'tap', 'ripple', 'flip', 'spin', 'dolly', 'glint', 'tide', 'constellation', 'explode', 'relief'];
-const SEQ = { FIRST: 5, FADE: 0.9, HOLD: 90, ALONE: 25, TOUR_HOLD: 40, TOUR_ALONE: 5 };
+const MOVE_DUR = { hop: 1.7, shine: 2.4, flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4, dolly: 5, explode: 6, glint: 3.3, tide: 10, constellation: 8, splat: 6.8 };
+const STAR_RUN = ['tilt', 'breathe', 'tap', 'ripple', 'flip', 'spin', 'dolly', 'glint', 'tide', 'constellation', 'splat', 'explode', 'relief'];
+const SEQ = { FIRST: 5, FADE: 0.9, HOLD: 90, ALONE: 8, TOUR_HOLD: 40, TOUR_ALONE: 5, SETTLE: 2.5, MOVE_IN: 1.5 };
 // A bright rim along the glass edges (0 = none).
 const RIM = 0;
 // The six pieces of the logo, with how far each flies in a burst: [path, dx, dy, dz, spin z (deg)]. dy is down.
@@ -98,14 +104,36 @@ const VSHIFT = `#include <begin_vertex>
 // point (world units). The slope leans the normal, so the light catches the wave (in object space, where z is squashed).
 // The tidal fill: above a surface (world y) the paint is gone, leaving the glass, with a bright line where the
 // surface meets it. The surface tips from side to side as it sloshes (uTilt, a slope) and carries slow waves (uSlosh).
+// The splatter shares it: a map of when each spot of the star is wiped clean and when it is painted again, and
+// thresholds (uWipe, uSpHide) run through it.
 const TIDE_HEAD = `varying vec3 vTW;
 uniform float uTime;
 uniform float uLayer;
 uniform float uTide;
 uniform float uSlosh;
 uniform float uTilt;
+uniform float uSpHide;
+uniform float uWipe;
+uniform sampler2D uSpT;
+varying vec2 vSP;
 `;
 const TIDE = `
+if (uSpHide < 1.5) {
+  // The splatter: the map holds when (0 to 1) each spot is painted (red) and when the wipe reaches it (green). While
+  // wiping (uWipe 0 to 1, uSpHide below 0) paint the wipe has passed is gone but for a faint smear at its edge;
+  // then above the threshold it is still bare glass, and just below it the paint is wet, a little lighter.
+  vec2 sm = texture2D(uSpT, vSP / vec2(${SW}.0, ${SH}.0)).rg;
+  float rn = uWipe < 1.5 ? (sm.g < uWipe ? 2.0 : -1.0) : sm.r;
+  if (uWipe < 1.5 && sm.g < uWipe && uWipe - sm.g < 0.05 && diffuseColor.a > 0.3) {
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.95, 0.97, 1.0), 0.45 + 10.0 * (uWipe - sm.g));
+    if (uLayer > 0.5) discard;
+  } else if (rn > uSpHide) {
+    if (uLayer > 0.5) discard;
+    if (diffuseColor.a > 0.3) gl_FragColor = vec4(1.0, 1.0, 1.0, 0.2);
+  } else if (rn > uSpHide - 0.012 && diffuseColor.a > 0.3) {
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.92, 0.97, 1.0), 0.35);
+  }
+}
 if (uTide < 9000.0) {
   float surf = uTide + uTilt * vTW.x + uSlosh * (20.0 * sin(vTW.x * 0.010 + uTime * 1.9) + 8.0 * sin(vTW.x * 0.026 - uTime * 1.3));
   if (vTW.y > surf) {
@@ -411,7 +439,9 @@ export class Seasons {
     rim.position.set(700, -300, 300);
     scene.add(rim);
 
-    const U = { uTime: { value: 0 }, uWind: { value: 0 }, uHaze: { value: 0 }, uRip: { value: 0 }, uRipA: { value: 0 }, uRipC: { value: new T.Vector2() }, uScaleZ: { value: 1 }, uTide: { value: 1e4 }, uSlosh: { value: 0 }, uTilt: { value: 0 } };
+    const U = { uTime: { value: 0 }, uWind: { value: 0 }, uHaze: { value: 0 }, uRip: { value: 0 }, uRipA: { value: 0 }, uRipC: { value: new T.Vector2() }, uScaleZ: { value: 1 }, uTide: { value: 1e4 }, uSlosh: { value: 0 }, uTilt: { value: 0 }, uSpHide: { value: 2 }, uWipe: { value: 2 }, uSpT: { value: null } };
+    // The splatter's map (loaded later, see loadSplats; a blank stand-in until then).
+    U.uSpT.value = new T.CanvasTexture(document.createElement('canvas'));
     const { px, piece, paint, height, cover, rim: edge } = this.prepare();
     const painted = (x, y) => {
       x = Math.round(x); y = Math.round(y);
@@ -488,13 +518,13 @@ export class Seasons {
         const mat = new T.MeshStandardMaterial({
           map: L.tex, emissiveMap: L.tex, emissive: 0xffffff, transparent: true, alphaTest: 0.02, roughness: 0.5, metalness: 0, side: T.DoubleSide,
         });
-        const uLayer = { value: b };
+        const uLayer = { value: b }, uPC = { value: new T.Vector2(cx, cy) };
         mat.onBeforeCompile = (sh) => {
           sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uHaze = U.uHaze; sh.uniforms.uRip = U.uRip; sh.uniforms.uRipA = U.uRipA; sh.uniforms.uRipC = U.uRipC;
           sh.uniforms.uScaleZ = U.uScaleZ; sh.uniforms.uLayer = uLayer;
           sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform float uHaze;\nuniform float uRip;\nuniform float uRipA;\nuniform vec2 uRipC;\nuniform float uScaleZ;\nuniform float uLayer;\n' + RIPFN + sh.vertexShader.replace('#include <beginnormal_vertex>', NSHIFT).replace('#include <begin_vertex>', VSHIFT);
-          sh.uniforms.uTide = U.uTide; sh.uniforms.uSlosh = U.uSlosh; sh.uniforms.uTilt = U.uTilt;
-          sh.vertexShader = 'varying vec3 vTW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.uniforms.uTide = U.uTide; sh.uniforms.uSlosh = U.uSlosh; sh.uniforms.uTilt = U.uTilt; sh.uniforms.uSpHide = U.uSpHide; sh.uniforms.uWipe = U.uWipe; sh.uniforms.uSpT = U.uSpT; sh.uniforms.uPC = uPC;
+          sh.vertexShader = 'varying vec3 vTW;\nvarying vec2 vSP;\nuniform vec2 uPC;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSP = vec2(position.x + uPC.x, uPC.y - position.y);');
           sh.fragmentShader = TIDE_HEAD + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + TIDE);
         };
         const sheet = new T.Mesh(geo, mat);
@@ -835,6 +865,50 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
       v3.set(sx - m.cx, m.cy - sy, lz).applyMatrix4(m.mesh.matrixWorld).project(camera);
       return [(v3.x + 1) * 0.5 * w, (1 - v3.y) * 0.5 * h];
     };
+
+    // The splatter: the star is wiped clean in back-and-forth strokes, then it is painted as a splatter painting
+    // is, one colour at a time, lightest first (the darker paint
+    // sits on top, as in the relief), each colour a single flick of a brush across the star: every splat of that colour
+    // lands as the flick sweeps over it, fast, and spreads out from its middle in a moment. All worked out offline
+    // (scripts/make-splat.mjs): here it is only loaded, once the page is quiet.
+    let splats = null, spLoading = false;
+    const SPL_WIPE = 1.7, SPL_T0 = 1.9, SPL_FLY = 0.09;
+    let SPL_LEN = 5;
+    const loadSplats = () => {
+      if (spLoading) return;
+      spLoading = true;
+      const img = new Image();
+      Promise.all([fetch(SPLAT_DATA).then((r) => r.json()), new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = SPLAT_MAP; })]).then(([d]) => {
+        // (A new texture: the stand-in was made at another size, and a texture can't change size once on the GPU.)
+        const tx = new T.CanvasTexture(img);
+        tx.flipY = false;
+        U.uSpT.value = tx;
+        SPL_LEN = d.len;
+        splats = d.drops.map(([x, y, R, t0, j]) => {
+          const [fx, fy] = d.flicks[j], k = piece[Math.min(SH - 1, y) * SW + Math.min(SW - 1, x)];
+          // In from the side the flick starts from, a little scattered.
+          return { x, y, R, t0, col: d.colours[j], k: k < 0 ? 0 : k, ox: -fx + rand(-0.25, 0.25), oy: fy + rand(-0.25, 0.25) };
+        });
+      }).catch(() => { spLoading = false; });
+    };
+
+    // The blobs in flight: a few discs reused, each coming in from in front of the star and off to one side and landing
+    // where its splat starts (perspective shrinks it as it nears the glass). Shown at no strength on the first frame, so
+    // the shader is built then.
+    const blobPool = [];
+    for (let i = 0; i < 16; i++) {
+      const bu = { uTime: U.uTime, uCol: { value: new T.Color() }, uA: { value: 0 }, uSeed: { value: i * 1.7 } };
+      const bm = new T.Mesh(glowGeo([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], [-1, -1, 1, -1, -1, 1, 1, 1], [0, 0, 0, 0], [0, 1, 2, 1, 3, 2]), glowMat('splatblob', bu, 'uniform vec3 uCol;\nuniform float uA;\nuniform float uSeed;\n',
+        `// A wet blob of paint, wobbling as it flies, with a small glint.
+float an = atan(vG.y, vG.x), r = length(vG) / (0.88 + 0.06 * sin(3.0 * an + uTime * 17.0 + uSeed) + 0.04 * sin(5.0 * an - uTime * 23.0 + uSeed * 2.0));
+vec2 hp = vG - vec2(-0.3, 0.32);
+float a = smoothstep(1.0, 0.9, r) * uA, hl = exp(-dot(hp, hp) * 70.0);
+gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`));
+      bm.material.depthTest = false; bm.renderOrder = 80; bm.frustumCulled = false; bm.visible = false;
+      root.add(bm);
+      blobPool.push({ m: bm, u: bu });
+    }
+    let blobWarm = true;
 
     // Where hats sit: the topmost paint of the top point, and the top of the right arm where a Santa hat's bobble lands.
     let topY = 60;
@@ -3429,6 +3503,9 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
     const ripV = new T.Vector3();
     let acc = 0, drift = 0, nextRocket = 0, msgCount = 0, night = 0;
     // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
+    // quietAt: when the last thing playing (event, move, rise, shake) stopped; aloneMoved: the star alone has had its move.
+    // roundEnd: the event count the scene's last round ends at, set when HOLD is up.
+    let quietAt = -1e9, aloneMoved = true, roundEnd = null;
     let compiling = false, pres = 0, phase = 'alone', phaseEnd = performance.now() + (this.startIn ? 0 : SEQ.FIRST * 1000), seqMode = null, tourAt = 0, pendingPlay = null, tintAt = -1, fadeMats = [];
     const TOUR = Object.keys(LOOKS);
     const sky = Array.from({ length: 70 }, () => ({ x: rand(0, w), y: rand(0, h * 0.85), r: rand(0.4, 1.3), ph: rand(0, 6.3) }));
@@ -3700,13 +3777,18 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
       if (m.startsWith('run:')) { const lk = m.slice(4); return { look: lk === 'star' ? null : lk, run: lk }; }
       return { look: m };
     };
+    // Something playing on the star: an event, a move, the rise, or the shake after a blizzard (pending or running).
+    const busy = (t) => ev !== null || move !== null || relStart !== null || t < shakeAt + 1.9;
     const sequence = (now) => {
       const W = want();
+      if (busy((now - since) / 1000)) quietAt = now;
+      const still = now - quietAt > SEQ.SETTLE * 1000;
+      if (phase === 'alone' && move) aloneMoved = true;
       if (this.state.mode !== seqMode) {
         // A new choice: fade out what's on show (quickly), then bring in what was asked for.
         const first = seqMode === null;
         seqMode = this.state.mode;
-        runAt = 0; runNext = 0; evCount = 0;
+        runAt = 0; runNext = 0; evCount = 0; aloneMoved = true;
         if (W.play === 'relief') { this.cmd.raise = true; }
         else if (W.play) pendingPlay = W.play;
         if (!first) {
@@ -3719,7 +3801,7 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
       this.lastSeq = now;
       if (phase === 'alone') {
         pres = 0;
-        if (W.look && (now >= phaseEnd || !W.cycle) && (!W.cycle || (!move && relStart === null))) {
+        if (W.look && (now >= phaseEnd || !W.cycle) && (!W.cycle || (aloneMoved && still))) {
           if (W.look !== this.state.look) { this.state.look = W.look; this.setState({ look: W.look }); }
           phase = 'in';
         }
@@ -3728,19 +3810,26 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
         else if (look !== W.look) { phase = 'alone'; phaseEnd = now; }
         else {
           if (!compiling) fadeTo(1, SEQ.FADE);
-          if (pres >= 1) { phase = 'hold'; phaseEnd = now + (W.tour ? SEQ.TOUR_HOLD : SEQ.HOLD) * 1000; nextEv = Math.min(nextEv, (now - since) / 1000 + 3); }
+          if (pres >= 1) { phase = 'hold'; roundEnd = null; phaseEnd = now + (W.tour ? SEQ.TOUR_HOLD : SEQ.HOLD) * 1000; nextEv = Math.min(nextEv, (now - since) / 1000 + 3); }
         }
       } else if (phase === 'hold') {
         pres = 1;
         if (!W.look || W.look !== look) { phase = 'out'; }
-        // (Not while an event, a move or the rise is playing: it waits for them to finish.)
-        else if (W.cycle && now >= phaseEnd && !ev && !move && relStart === null) { phase = 'out'; }
+        // (Not while anything is playing, the shake after a blizzard included: it waits for all to finish and settle.)
+        else if (W.cycle && now >= phaseEnd) {
+          if (roundEnd === null) roundEnd = evCount + (W.tour ? 0 : LOOKS[look].events.length);
+          if (evCount >= roundEnd && still) phase = 'out';
+        }
+        if (phase !== 'hold') roundEnd = null;
       } else if (phase === 'out') {
         fadeTo(0, this.state.mode === seqMode && W.cycle && W.look === look ? SEQ.FADE : 1.2);
         if (pres <= 0) {
           phase = 'alone';
           if (W.tour) tourAt++;
           phaseEnd = now + (W.cycle && W.look === look ? (W.tour ? SEQ.TOUR_ALONE : SEQ.ALONE) * 1000 : 0);
+          // Between showings (not touring) the star plays a move of its own soon after the scene has gone.
+          aloneMoved = !(W.cycle && !W.tour && W.look === look);
+          if (!aloneMoved) nextMove = (now - since) / 1000 + SEQ.MOVE_IN;
         }
       }
       // Show it: the 2D layers by their opacity, the 3D things by their materials, the star's tint by degrees.
@@ -3773,7 +3862,7 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
 
       // Events and the relief take turns.
       if (this.cmd.raise) { this.cmd.raise = false; if (relStart === null) { relStart = now; shed = false; } }
-      if (this.cmd.play) { this.cmd.play = false; if (!ev) { if (phase === 'hold') startEvent(t); else if (want().look) { pendingPlay = pendingPlay || true; if (phase === 'alone') phaseEnd = now; } } }
+      if (this.cmd.play) { this.cmd.play = false; if (!ev) { if (phase === 'hold') startEvent(t); else if (want().look) { pendingPlay = pendingPlay || true; if (phase === 'alone') { phaseEnd = now; aloneMoved = true; } } } }
       if (pendingPlay && phase === 'hold' && !ev) {
         // A chosen moment: start that event (or the next one of this scene).
         const list = LOOKS[look].events, want = pendingPlay === true ? null : list.indexOf(pendingPlay);
@@ -3795,12 +3884,12 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
       if (this.cmd.move && !move) { move = { name: this.cmd.move, start: t, dur: MOVE_DUR[this.cmd.move] || 2 }; this.cmd.move = null; }
       // (Moves only while the scene is fully up or fully gone, never during a fade.)
       if (!RUN && !ev && !move && relStart === null && t >= nextMove && t > shakeAt + 2 && (phase === 'hold' || (phase === 'alone' && pres === 0))) {
-        // The tidal fill and the constellation only with the star alone (the empty glass and the night sky ignore the
+        // The tidal fill, the constellation and the splatter only with the star alone (the empty glass and the night sky ignore the
         // scene's light). The dolly round and the
         // exploded view too, unless what sits on the star is drawn on the glass (this.stick, the default): drawn upright
         // it would show flat as the star turns.
-        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4, glint: 3.3, dolly: 5, explode: 6, tide: 10, constellation: 8 };
-        const ALONE_ONLY = this.stick !== false ? ['tide', 'constellation'] : ['dolly', 'explode', 'tide', 'constellation'];
+        const MOVES = { flip: 3, ripple: 3, breathe: 2.8, tilt: 5, spin: 4.8, tap: 2.4, glint: 3.3, dolly: 5, explode: 6, tide: 10, constellation: 8, splat: 6.8 };
+        const ALONE_ONLY = this.stick !== false ? ['tide', 'constellation', 'splat'] : ['dolly', 'explode', 'tide', 'constellation', 'splat'];
         const names = Object.keys(MOVES).filter((m) => m !== this.lastMove && (pres === 0 || !ALONE_ONLY.includes(m)));
         const name = names[Math.floor(Math.random() * names.length)];
         this.lastMove = name;
@@ -3808,7 +3897,9 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
       }
       if (move && t > move.start + move.dur + 2.5) { move = null; nextMove = t + rand(22, 34); nextEv = Math.max(nextEv, t + 3); }
       // The star alone and still: the scene's layers are hidden and the star doesn't move, so draw nothing.
-      const idle = phase === 'alone' && pres === 0 && relStart === null && !move;
+      // (The splatter's data, fetched once the page has settled, before the still star stops drawing.)
+      if (!splats && t > 3 && !move) loadSplats();
+      const idle = phase === 'alone' && pres === 0 && !busy(t);
       if (idle && idleDrawn) { this.raf = requestAnimationFrame(loop); return; }
       idleDrawn = idle;
       // Too slow? Once a scene is up, if the median time between frames (of the last 60) is well over the target
@@ -4005,6 +4096,38 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
           CU.uDots.value = 3 * clamp01((cs - 0.9) / 1.5) + 0.001;
           CU.uDraw.value = 2 * easeInOut(clamp01((cs - 1.5) / 2.0));
           CU.uAmp.value = smooth((cs - 0.8) / 0.3) * (1 - smooth((cs - 6.2) / 1.2));
+        }
+        // The splatter: the paint is wiped off, the star stands bare a moment, then each colour is flicked
+        // back on in turn; the star gives a little at the bigger hits.
+        {
+          const pU = mU('splat'), ps = pU === null ? 0 : pU * move.dur;
+          if (pU === null) { U.uSpHide.value = 2; U.uWipe.value = 2; blobPool.forEach((o) => { o.m.visible = blobWarm; o.u.uA.value = 0; }); blobWarm = false; }
+          else {
+            // (Not loaded yet: it waits for it.)
+            if (!splats) { loadSplats(); move.start = t; U.uSpHide.value = 2; U.uWipe.value = 2; }
+            else {
+              // The wipe, then a moment's bare glass, then the flicks.
+              U.uWipe.value = ps < SPL_WIPE ? ps / SPL_WIPE : 2;
+              U.uSpHide.value = ps < SPL_WIPE ? -1 : (ps - SPL_T0) / SPL_LEN;
+            }
+            const tn = (ps - SPL_T0) / SPL_LEN, list = splats || [];
+            let kx = 0, ky = 0;
+            list.forEach((b) => { const d = (tn - b.t0) * SPL_LEN; if (d > 0 && d < 0.4) { const f = Math.exp(-d / 0.07) * Math.min(1, b.R / 60) * 0.25; kx += f * (b.y - 400) / 400; ky += f * (b.x - 397) / 397; } });
+            root.rotation.x += 0.02 * kx; root.rotation.y += 0.02 * ky;
+            let j = 0;
+            const fly = SPL_FLY / SPL_LEN;
+            list.forEach((b) => {
+              const u = (tn - (b.t0 - fly)) / fly;
+              if (u < 0 || u >= 1 || j >= blobPool.length) return;
+              const { m, u: bu } = blobPool[j++], e = 1 - u;
+              m.position.set(b.x - 397 + b.ox * 700 * e, 378 - b.y + b.oy * 700 * e, 40 + 500 * e);
+              m.scale.setScalar(Math.max(4, b.R * 0.45));
+              bu.uCol.value.set(b.col).convertLinearToSRGB(); bu.uA.value = smooth(u / 0.2) * 0.95;
+              m.visible = true;
+            });
+            for (; j < blobPool.length; j++) blobPool[j].m.visible = false;
+            if (ps > move.dur - 0.05) { U.uSpHide.value = 2; U.uWipe.value = 2; blobPool.forEach((o) => { o.m.visible = false; }); }
+          }
         }
         // The tidal fill: the paint drains slowly out from the top, the star stands empty a moment, then it fills back up
         // from the bottom in surges, the surface tipping from side to side and settling as it rises. The star rocks a
