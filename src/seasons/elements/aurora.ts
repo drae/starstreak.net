@@ -111,7 +111,7 @@ const rgb = (h: string): [number, number, number] =>
     [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as never;
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
-type Picture = { tex: WebGLTexture; fb: WebGLFramebuffer };
+type Picture = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 interface Gpu {
     cv: HTMLCanvasElement;
     gl: WebGLRenderingContext;
@@ -119,9 +119,11 @@ interface Gpu {
     U: Uniforms;
     blend: WebGLProgram;
     BU: Uniforms;
-    /** The last two pictures, and the one being drawn; how many slices of it are done, and its time and brightness. */
+    /** The last two pictures, and the one being drawn; how many slices of it are done (null: none yet, as an aurora starts),
+     * and its quality, time and brightness. */
     pics: [Picture, Picture, Picture];
-    done: number;
+    done: number | null;
+    q: number;
     t: number;
     b: number;
 }
@@ -245,31 +247,31 @@ export function auroraReady() {
             fb = gl.createFramebuffer();
         gl.bindTexture(gl.TEXTURE_2D, tex);
         for (const [k, v] of [
-            [gl.TEXTURE_MIN_FILTER, gl.NEAREST],
-            [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+            [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+            [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
             [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
             [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
         ])
             gl.texParameteri(gl.TEXTURE_2D, k, v);
-        return { tex, fb };
+        return { tex, fb, w: 0, h: 0 };
     };
-    gpu = { cv, gl, pg, U, blend, BU, pics: [picture(), picture(), picture()], done: 0, t: 0, b: 0 };
+    gpu = { cv, gl, pg, U, blend, BU, pics: [picture(), picture(), picture()], done: null, q: 0, t: 0, b: 0 };
     return true;
 }
 
-// Blank pictures, the canvas's size, for a new aurora to fade in from.
-const blank = ({ cv, gl, pics }: Gpu) => {
+// Makes a picture blank, at this size.
+const blank = (gl: WebGLRenderingContext, pic: Picture, w: number, h: number) => {
     gl.activeTexture(gl.TEXTURE1);
-    pics.forEach(({ tex, fb }) => {
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cv.width, cv.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    });
+    gl.bindTexture(gl.TEXTURE_2D, pic.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pic.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pic.tex, 0);
+    pic.w = w;
+    pic.h = h;
 };
-/** The aurora is over: the next starts afresh. */
+/** The aurora is over: the next fades in afresh. */
 export function endAurora() {
-    if (gpu) gpu.cv.width = 1;
+    if (gpu) gpu.done = null;
 }
 
 /**
@@ -281,26 +283,28 @@ export function drawAurora(w: number, h: number, hz: number, t: number, b: numbe
     prepareAurora();
     if (!auroraReady() || !gpu) return null;
     const { cv, gl, U, BU, pics } = gpu,
-        q = Math.max(0, Math.min(2, quality)),
+        fresh = gpu.done === null;
+    if (gpu.done === null || gpu.done >= SLICES[gpu.q]) {
+        // On to the next picture. (A change of quality waits for this, and the last two pictures stay as they are: they
+        // stretch to fit. Starting them again would black out an aurora that is showing.)
+        if (!fresh) pics.push(pics.shift()!);
+        gpu.done = 0;
+        gpu.q = Math.max(0, Math.min(2, quality));
+        gpu.t = t;
+        gpu.b = b;
+    }
+    const { q } = gpu,
         r = RES[q],
-        n = SLICES[q];
-    const cw = Math.max(2, Math.round(w * r)),
+        n = SLICES[q],
+        cw = Math.max(2, Math.round(w * r)),
         ch = Math.max(2, Math.round(hz * r));
     if (cv.width !== cw || cv.height !== ch) {
         cv.width = cw;
         cv.height = ch;
-        gl.viewport(0, 0, cw, ch);
-        blank(gpu);
-        gpu.done = 0;
     }
-    if (gpu.done >= n) {
-        pics.push(pics.shift()!);
-        gpu.done = 0;
-    }
-    if (gpu.done === 0) {
-        gpu.t = t;
-        gpu.b = b;
-    }
+    if (fresh) pics.forEach((p) => blank(gl, p, cw, ch));
+    else if (pics[2].w !== cw || pics[2].h !== ch) blank(gl, pics[2], cw, ch);
+    gl.viewport(0, 0, cw, ch);
     // The next slice of the next picture.
     const x0 = Math.floor((cw * gpu.done) / n),
         x1 = Math.floor((cw * ++gpu.done) / n);

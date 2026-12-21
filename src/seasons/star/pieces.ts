@@ -82,6 +82,14 @@ export function blur(a: Float32Array, r: number) {
         }
 }
 
+/** A piece's corners, from its path. */
+export const outline = (d: string) => {
+    const n = d.match(/-?[\d.]+/g)!.map(Number),
+        pts: [number, number][] = [];
+    for (let i = 0; i < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+    return pts;
+};
+
 /** A run along a piece's edge: its ends, length, the piece, and the outward normal. */
 export interface EdgeRun {
     a: [number, number];
@@ -101,9 +109,7 @@ export function edgeRuns(
     const g = document.createElement('canvas').getContext('2d')!;
     const out: EdgeRun[] = [];
     PIECES.forEach(([d], k) => {
-        const n = d.match(/-?[\d.]+/g)!.map(Number),
-            pts: [number, number][] = [];
-        for (let i = 0; i < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+        const pts = outline(d);
         const path = new Path2D(d);
         for (let i = 0; i < pts.length; i++) {
             const a = pts[i],
