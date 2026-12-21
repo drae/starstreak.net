@@ -1,4 +1,14 @@
 // What a scene's hooks are given: the stage (canvases, sizes, where star pixels land) and the moment (time, event).
+import type { EdgeRun } from '../star/pieces.ts';
+import type { Scene } from './types.ts';
+
+/** An upward edge of the star, where snow and leaves lie: how level it is (0 to 1), whether it is bare glass rather than
+ * paint, and points along it with how much each holds (w, 0 to 1). */
+export interface Cap extends EdgeRun {
+    flat: number;
+    bare?: boolean;
+    pts: { x: number; y: number; w: number }[];
+}
 
 /** A short-lived spark or puff in the shared trail (drawn and aged by the engine). */
 export interface TrailBit {
@@ -45,6 +55,20 @@ export interface World {
     groundAt: (x: number, depth: number) => number;
     /** A point on a piece of the star (k, in star pixels, lz above the paint), wherever that piece is now, in CSS pixels. */
     proj: (k: number, sx: number, sy: number, lz?: number) => [number, number];
+    /** The piece of the star at a point (star pixels): its index, or -1 for none (undefined off the star's picture). */
+    pieceAt: (x: number, y: number) => number | undefined;
+    /** Each piece's middle, in star pixels. */
+    readonly panes: readonly { cx: number; cy: number }[];
+    /** The star's upward edges. */
+    readonly caps: readonly Cap[];
+    /** How the star is moving: its shudder after a blizzard (0 to 1), how fast it is tilting to one side, and how much of
+     * a ripple through the paint is at a point (star pixels). */
+    readonly shake: number;
+    readonly tiltV: number;
+    ringAt: (x: number, y: number) => number;
+    /** The scene showing, and how much of the night has fallen (0 by day, to 1). */
+    readonly scene: Scene;
+    readonly night: number;
     /** The quality the engine is drawing at now: 0 (lowest) to 2. */
     readonly quality: number;
 }

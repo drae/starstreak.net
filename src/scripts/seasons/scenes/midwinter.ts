@@ -1,8 +1,11 @@
 // Midwinter: dusk on the shortest day, the sun setting low on the left, the first stars, now and then an aurora or a few
-// shooting stars. (Its snow and the frost on the glass are still drawn by the engine.)
+// shooting stars. The star has frost on its glass and snow on its edges.
 import { rand } from '../../util.ts';
 import { auroraReady, drawAurora, prepareAurora } from './aurora.ts';
+import { drawFrost } from './frost.ts';
 import { figuresAt, skyAt } from './shared/sky.ts';
+import { fallSnow, lieSnow, relaySnow, startSnow } from './shared/snow.ts';
+import { standDrift, standTree } from './shared/snowprops.ts';
 import type { Scene } from './types.ts';
 import type { World } from './world.ts';
 
@@ -29,6 +32,7 @@ export const midwinter: Scene = {
     label: 'Midwinter',
     kind: 'occasion',
     night: true,
+    ownStars: true,
     events: [
         { id: 'aurora', label: 'aurora', dur: 15 },
         { id: 'shooting', label: 'shooting stars', dur: 9 },
@@ -50,7 +54,7 @@ export const midwinter: Scene = {
         [1, '#4e4c7a'],
     ],
     // The glass dimmed and cooled at night, so the star sits in the dusk rather than shining like day (its frost too: see
-    // the engine).
+    // frost.ts).
     nightShade: '#a2a6d0',
     // The snow in the dusk's cool shadow, still white (the star's own snow too; the user found a stronger lavender too
     // much), and the flakes small, dim and lavender.
@@ -60,13 +64,19 @@ export const midwinter: Scene = {
     // left, and less of the bright studio reflections.
     // The light behind the star in its events, softer against the dusk.
     glowAtNight: 0.55,
-    nightLight: { sky: '#b0b2e0', ground: '#a4a2c4', key: '#ffc196', env: 0.6 },
+    nightLight: { sky: '#b0b2e0', ground: '#a4a2c4', key: '#ffc196', env: 0.6, dim: 0.25 },
 
     // The aurora's shader starts compiling as the scene comes in, and finishes in its first few frames (with the scene's own
     // setup), not when the first aurora appears: compiling, then a first draw some drivers finish compiling on, cost about
     // 140 ms on the test machine, enough to freeze the page for a moment.
-    reset() {
+    reset(world) {
+        startSnow(world, { calm: 45 });
         prepareAurora();
+    },
+
+    props(_, stand) {
+        standDrift(stand);
+        standTree(stand);
     },
 
     sky(world) {
@@ -298,8 +308,23 @@ export const midwinter: Scene = {
         bc.restore();
     },
 
+    onStar: lieSnow,
+
     front(world) {
-        const { fc, gx, gy, grx, gry, on, pres } = world;
+        const { fc, w, gx, gy, grx, gry, on, pres } = world;
+        drawFrost(world);
+        relaySnow(world);
+        const haze = fc.createLinearGradient(0, gy - gry * 1.6, 0, gy + gry);
+        // (A low mist in the dusk's colour, not white, so it doesn't lighten the snow.)
+        haze.addColorStop(0, 'rgba(150,146,200,0)');
+        haze.addColorStop(0.6, 'rgba(150,146,200,0.14)');
+        haze.addColorStop(1, 'rgba(150,146,200,0)');
+        fc.save();
+        fc.globalAlpha = pres;
+        fc.fillStyle = haze;
+        fc.fillRect(0, gy - gry * 1.6, w, gry * 2.6);
+        fc.restore();
+
         const au2 = on('aurora');
         if (au2 <= 0.01) return;
         fc.save();
@@ -312,4 +337,6 @@ export const midwinter: Scene = {
         fc.fillRect(-grx, -grx, grx * 2, grx * 2);
         fc.restore();
     },
+
+    particles: fallSnow,
 };

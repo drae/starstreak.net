@@ -1,4 +1,5 @@
 // What a scene is.
+import type { Object3D } from 'three';
 import type { World } from './world.ts';
 
 /** Something a scene plays now and then: its id, its name in the menu, and how long it lasts (seconds). */
@@ -6,7 +7,27 @@ export interface SceneEvent {
     id: string;
     label: string;
     dur: number;
+    /** When it ends the star shudders, its pieces pulling apart a little. */
+    shakes?: boolean;
 }
+
+/** Stands something on the ground, at x (in star pixels). */
+export type Stand = (
+    obj: Object3D,
+    x: number,
+    how: {
+        /** From the ground's far edge (-1) to its near one (1). */
+        depth: number;
+        /** The radius of its shadow on the ground, in CSS pixels (none if left out). */
+        shadow?: number;
+        /** How far off the ground it is, in star pixels. */
+        lift?: number;
+        /** How far forward (towards the camera) a depth of 1 puts it, in star pixels: 40 if left out. */
+        zk?: number;
+        /** Each frame, before it is drawn; dt is the time since the last. */
+        step?(world: World, dt: number): void;
+    },
+) => void;
 
 /** A flower opening on the star: [kind, petals, middle or deeper shade]. */
 export type Bloom = readonly [kind: string, petals: string, middle: string];
@@ -19,6 +40,8 @@ export interface Scene {
     tint?: readonly [string, number];
     /** Set at night: a dark sky, the star glowing. */
     night?: boolean;
+    /** Set if it draws its own stars at night, not the engine's scattered ones. */
+    ownStars?: boolean;
     /** Its events, played in turn. */
     events: readonly SceneEvent[];
     /** When it shows on the site, in words, and a description of it for screen readers. */
@@ -42,9 +65,10 @@ export interface Scene {
     flakes?: { size: number; alpha: number; tint: string };
     /**
      * At night, the light on the props (the tree, the drift, the snowman…): the hemisphere's sky and ground colours, the
-     * key light's colour, and how much of the studio reflections (env, times) they keep.
+     * key light's colour, how much of the studio reflections (env, times) they keep, and how much of the usual dimming at
+     * night they get (dim, times: all of it if left out).
      */
-    nightLight?: { sky: string; ground: string; key: string; env: number };
+    nightLight?: { sky: string; ground: string; key: string; env: number; dim?: number };
     /** At night, the strength (times) of the light behind the star that shows as its pieces part. */
     glowAtNight?: number;
 
@@ -54,6 +78,8 @@ export interface Scene {
      * world.gx and the rest of the ground, or world.groundAt here).
      */
     init?(world: World): void;
+    /** Each time the scene begins, before reset: the 3D things that stand on its ground. */
+    props?(world: World, stand: Stand): void;
     /** Each time the scene begins. */
     reset?(world: World): void;
     /** As one of its events starts (world.ev; go by its start, as world.t may still be the last frame's). */
@@ -64,9 +90,11 @@ export interface Scene {
     behindEvents?(world: World): void;
     /** Behind the star, just after the ground is drawn: light on the ground. */
     afterGround?(world: World): void;
+    /** In front of the star, first of all: things lying on it or wound round it. */
+    onStar?(world: World): void;
     /** In front of the star: things standing on the ground. */
     ground?(world: World): void;
-    /** In front of the star, after the frost and haze: light thrown onto the snow. */
+    /** In front of the star, over what stands on the ground: frost, haze, light thrown onto the snow. */
     front?(world: World): void;
     /** In front of everything: things flying about. */
     particles?(world: World): void;

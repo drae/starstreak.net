@@ -29,14 +29,10 @@ import {
     PMREMGenerator,
     ACESFilmicToneMapping,
     HemisphereLight,
-    TorusGeometry,
     SphereGeometry,
     LatheGeometry,
     CatmullRomCurve3,
-    BoxGeometry,
     CylinderGeometry,
-    ConeGeometry,
-    RepeatWrapping,
     MeshDepthMaterial,
     RGBADepthPacking,
 } from 'three';
@@ -71,14 +67,10 @@ const THREE = {
     PMREMGenerator,
     ACESFilmicToneMapping,
     HemisphereLight,
-    TorusGeometry,
     SphereGeometry,
     LatheGeometry,
     CatmullRomCurve3,
-    BoxGeometry,
     CylinderGeometry,
-    ConeGeometry,
-    RepeatWrapping,
     MeshDepthMaterial,
     RGBADepthPacking,
     RoomEnvironment,
@@ -87,6 +79,7 @@ import { SPLASH, SPLAT_MAP, SPLAT_DATA, GLASS, GLASS_NIGHT, MOVE_DUR, STAR_RUN, 
 import { PIECES, SW, SH, LOOP, LAYERS, LAYER_GAP, WALL_SLICES, SPLASH_AT, blur, edgeRuns } from './star/pieces.ts';
 import { SCENES as LOOKS, EVENTS, lookFor } from './scenes/index.ts';
 import { breeze } from './scenes/shared/breeze.ts';
+import { snowShade } from './scenes/shared/snow.ts';
 import { SPRING_FLOWERS } from './scenes/spring.ts';
 import { SHAMROCKS } from './scenes/stpatrick.ts';
 import { ROSES } from './scenes/stgeorge.ts';
@@ -94,7 +87,7 @@ import { THISTLES } from './scenes/standrew.ts';
 import { LEAF } from './scenes/autumn.ts';
 import { EGGS } from './scenes/easter.ts';
 import { VSHIFT, TIDE_HEAD, TIDE, RIPFN, NSHIFT } from './shaders.ts';
-import { fluff } from './geometry.ts';
+import { bake, canvasTex, std } from './props.ts';
 import { rand, pick, clamp01, smooth, easeInOut, easeOut, easeOutBack, envelope, tone } from '../util.ts';
 
 export class Seasons {
@@ -255,6 +248,26 @@ export class Seasons {
             },
             proj: (k, sx, sy, lz) => proj(k, sx, sy, lz),
             groundAt: (x, depth) => groundAt(x, depth),
+            get scene() {
+                return LOOKS[look];
+            },
+            get night() {
+                return night;
+            },
+            get shake() {
+                return shake;
+            },
+            get tiltV() {
+                return tiltV;
+            },
+            ringAt: (x, y) => ringAt(x, y),
+            pieceAt: (x, y) => pieceAt(x, y),
+            get caps() {
+                return caps;
+            },
+            get panes() {
+                return meshes;
+            },
             get quality() {
                 return Q;
             },
@@ -1178,489 +1191,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
         propScene.add(propRoot);
         // A screen point on the ground to the world (star pixels, origin at the star's middle, z = 0).
         const toWorld = (sx, sy) => [(sx - w / 2) / s, -(sy - H0 / 2 - drop) / s];
-        const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.9, ...o });
-        const canvasTex = (cw, ch, paint) => {
-            const c = document.createElement('canvas');
-            c.width = cw;
-            c.height = ch;
-            paint(c.getContext('2d'), cw, ch);
-            const tx = new T.CanvasTexture(c);
-            tx.colorSpace = T.SRGBColorSpace;
-            tx.wrapS = tx.wrapT = T.RepeatWrapping;
-            return tx;
-        };
-        // Wrapping paper.
-        const paperTex = (base, motif, col2) =>
-            canvasTex(128, 128, (g, cw, ch) => {
-                g.fillStyle = base;
-                g.fillRect(0, 0, cw, ch);
-                g.fillStyle = g.strokeStyle = col2;
-                if (motif === 'stripes') {
-                    g.lineWidth = 9;
-                    for (let i = -cw; i < cw * 2; i += 30) {
-                        g.beginPath();
-                        g.moveTo(i, 0);
-                        g.lineTo(i + ch, ch);
-                        g.stroke();
-                    }
-                }
-                if (motif === 'dots')
-                    for (let y = 8; y < ch; y += 21)
-                        for (let x = (y / 21) % 2 ? 18 : 8; x < cw; x += 21) {
-                            g.beginPath();
-                            g.arc(x, y, 4.5, 0, Math.PI * 2);
-                            g.fill();
-                        }
-                if (motif === 'stars')
-                    for (let y = 16; y < ch; y += 32)
-                        for (let x = (y / 32) % 2 ? 32 : 16; x < cw; x += 32) {
-                            g.beginPath();
-                            for (let k = 0; k < 10; k++) {
-                                const r = k % 2 ? 3.2 : 8,
-                                    a = (k / 10) * Math.PI * 2 - Math.PI / 2;
-                                g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-                            }
-                            g.fill();
-                        }
-            });
-        // A present: the box, a ribbon that goes right round it both ways, a bow with tails, and a cap of snow.
-        // A prop that never moves, made of many small meshes, drawn as one mesh per material: far fewer draw calls (the
-        // presents and the sapling were most of Christmas's 478). Only plain indexed geometry is merged; anything else stays.
-        const bake = (grp) => {
-            grp.updateMatrixWorld(true);
-            const inv = grp.matrixWorld.clone().invert(),
-                buckets = new Map(),
-                out = new T.Group();
-            grp.traverse((o) => {
-                if (!o.isMesh) return;
-                const g = o.geometry,
-                    names = Object.keys(g.attributes).sort().join();
-                if (!g.index || names !== 'normal,position,uv' || Array.isArray(o.material)) {
-                    const m = o.clone();
-                    m.matrixAutoUpdate = false;
-                    m.matrix.copy(inv).multiply(o.matrixWorld);
-                    out.add(m);
-                    return;
-                }
-                const list = buckets.get(o.material) || [];
-                list.push([g, inv.clone().multiply(o.matrixWorld)]);
-                buckets.set(o.material, list);
-            });
-            buckets.forEach((list, mat) => {
-                let nv = 0,
-                    ni = 0;
-                list.forEach(([g]) => {
-                    nv += g.attributes.position.count;
-                    ni += g.index.count;
-                });
-                const pos = new Float32Array(nv * 3),
-                    nor = new Float32Array(nv * 3),
-                    uv = new Float32Array(nv * 2),
-                    idx = new Uint32Array(ni);
-                const v = new T.Vector3(),
-                    nm = inv.clone();
-                let ov = 0,
-                    oi = 0;
-                list.forEach(([g, mx]) => {
-                    nm.copy(mx).invert().transpose();
-                    const P = g.attributes.position,
-                        N = g.attributes.normal,
-                        U = g.attributes.uv,
-                        I = g.index;
-                    for (let i = 0; i < P.count; i++) {
-                        v.fromBufferAttribute(P, i).applyMatrix4(mx);
-                        pos.set([v.x, v.y, v.z], (ov + i) * 3);
-                        v.fromBufferAttribute(N, i).transformDirection(nm);
-                        nor.set([v.x, v.y, v.z], (ov + i) * 3);
-                        uv[(ov + i) * 2] = U.getX(i);
-                        uv[(ov + i) * 2 + 1] = U.getY(i);
-                    }
-                    for (let i = 0; i < I.count; i++) idx[oi + i] = I.getX(i) + ov;
-                    ov += P.count;
-                    oi += I.count;
-                });
-                const geo = new T.BufferGeometry();
-                geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-                geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
-                geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
-                geo.setIndex(new T.BufferAttribute(idx, 1));
-                const m = new T.Mesh(geo, mat);
-                m.castShadow = true;
-                out.add(m);
-            });
-            return out;
-        };
-
-        const makePresent = ([bw, bh, bd, base, motif, col2, rib]) => {
-            const grp = new T.Group();
-            const tex = paperTex(base, motif, col2);
-            tex.repeat.set(bw / 70, bh / 70);
-            const body = new T.Mesh(new T.BoxGeometry(bw, bh, bd), std(0xffffff, { map: tex, roughness: 0.7 }));
-            body.position.y = bh / 2;
-            const rw = Math.max(5, bw * 0.13),
-                ribMat = std(rib, { roughness: 0.35, metalness: 0.1 });
-            const band1 = new T.Mesh(new T.BoxGeometry(bw + 1.4, bh + 1.4, rw), ribMat);
-            const band2 = new T.Mesh(new T.BoxGeometry(rw, bh + 1.4, bd + 1.4), ribMat);
-            band1.position.y = band2.position.y = bh / 2;
-            const bowR = rw * 1.5;
-            const loopGeo = new T.TorusGeometry(bowR, rw * 0.26, 10, 28);
-            [-1, 1].forEach((sd) => {
-                const loop = new T.Mesh(loopGeo, ribMat);
-                loop.scale.set(1, 0.72, 1);
-                loop.position.set(sd * bowR * 0.95, bh + bowR * 0.62, 0);
-                loop.rotation.set(0, sd * 0.45, sd * 0.42);
-                const tail = new T.Mesh(new T.BoxGeometry(rw * 0.85, 0.9, bowR * 1.7), ribMat);
-                tail.position.set(sd * rw * 0.6, bh + 1.4, bowR * 0.75 * sd);
-                tail.rotation.y = sd * 0.5;
-                grp.add(loop, tail);
-            });
-            const knot = new T.Mesh(new T.SphereGeometry(rw * 0.6, 16, 12), ribMat);
-            knot.position.y = bh + rw * 0.4;
-            const cap = new T.Mesh(
-                fluff(new T.SphereGeometry(1, 24, 12), 0.04),
-                std(0xffffff, { roughness: 1, emissive: 0x1c2026 }),
-            );
-            cap.scale.set(bw * 0.4, 3.2, bd * 0.4);
-            cap.position.set(-bw * 0.12, bh + 1, bd * 0.08);
-            grp.add(body, band1, band2, knot, cap);
-            return grp;
-        };
-        const snowMat = std(0xffffff, { roughness: 0.95, emissive: 0x141a22 });
-        const treeBend = { value: 0 };
-        // A sad little sapling: spindly and nearly bare, thin branches reaching up with a little fan of needles at each tip,
-        // a dusting of snow, a top that bows right over, and one red bauble weighing down the branch below it.
-        const makeSapling = () => {
-            const grp = new T.Group();
-            const bark = std(0x6b4a2e, { roughness: 1 }),
-                needles = std(0x3f7a3a, { roughness: 0.85 }),
-                tsnow = snowMat.clone();
-            // In a blizzard the whole tree bends with the wind, more the higher up it is (in the shader: it is baked into one
-            // mesh per material).
-            [bark, needles, tsnow].forEach((m) => {
-                m.onBeforeCompile = (sh) => {
-                    sh.uniforms.uBend = treeBend;
-                    sh.vertexShader =
-                        'uniform float uBend;\n' +
-                        sh.vertexShader.replace(
-                            '#include <begin_vertex>',
-                            '#include <begin_vertex>\n  float bh = clamp(position.y / 190.0, 0.0, 1.4);\n  transformed.x += uBend * 46.0 * bh * bh;\n  transformed.y -= uBend * uBend * 10.0 * bh * bh * bh;',
-                        );
-                };
-            });
-            const H = 190;
-            // The trunk: one smooth bend, nearly straight low down, bowing over more and more towards the top.
-            const trunk = [new T.Vector3(0, 0, 0)],
-                dirs = [],
-                cum = [0];
-            const SEGS = [
-                [0.3, 0.0],
-                [0.13, 0.06],
-                [0.11, 0.14],
-                [0.1, 0.22],
-                [0.1, 0.3],
-                [0.09, 0.36],
-                [0.09, 0.4],
-                [0.08, 0.42],
-            ];
-            let lean = 0.03;
-            SEGS.forEach(([f, bend], i) => {
-                lean += bend;
-                const dir = new T.Vector3(Math.sin(lean), Math.cos(lean), 0.06).normalize(),
-                    len = H * f;
-                const a0 = trunk[i],
-                    a1 = a0.clone().addScaledVector(dir, len);
-                const r0 = 2.8 - 2.0 * cum[i],
-                    r1 = 2.8 - 2.0 * (cum[i] + f);
-                const seg = new T.Mesh(new T.CylinderGeometry(r1, r0, len, 6), bark);
-                seg.position.copy(a0).lerp(a1, 0.5);
-                seg.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
-                grp.add(seg);
-                if (i) {
-                    const j = new T.Mesh(new T.SphereGeometry(r0, 8, 6), bark);
-                    j.position.copy(a0);
-                    grp.add(j);
-                }
-                trunk.push(a1);
-                dirs.push(dir);
-                cum.push(cum[i] + f);
-            });
-            const at = (u) => {
-                for (let i = 0; i < SEGS.length; i++)
-                    if (u <= cum[i + 1]) return trunk[i].clone().lerp(trunk[i + 1], (u - cum[i]) / SEGS[i][0]);
-                return trunk[trunk.length - 1].clone();
-            };
-            // A fan of needles: thin strands splayed from the tip.
-            const fan = (size, snow) => {
-                const f = new T.Group();
-                for (let i = 0; i < 9; i++) {
-                    const sp = -0.85 + (i / 8) * 1.7,
-                        L = size * (0.75 + 0.3 * Math.sin(i * 2.3));
-                    const n = new T.Mesh(new T.CylinderGeometry(0.35, 0.6, L, 4), needles);
-                    n.geometry.translate(0, L / 2, 0);
-                    n.rotation.set(0.25 * Math.sin(i * 1.7), 0, -Math.PI / 2 + sp);
-                    f.add(n);
-                }
-                if (snow) {
-                    const sn = new T.Mesh(fluff(new T.SphereGeometry(size * 0.3, 12, 8), 0.5), tsnow);
-                    sn.scale.set(1.5, 0.45, 1);
-                    sn.position.set(size * 0.35, size * 0.12, 0);
-                    f.add(sn);
-                }
-                return f;
-            };
-            // Branches: [height up the trunk, turn round it, rise from level, length, snow?]
-            const branches = [
-                [0.24, 0.3, 0.55, 40, true],
-                [0.33, 3.3, 0.5, 36, false],
-                [0.46, 2.6, 0.6, 32, true],
-                [0.55, 0.2, 0.55, 30, false],
-                [0.72, 3.4, 0.6, 22, true],
-            ];
-            branches.forEach(([u, turn, rise, len, snow]) => {
-                const b = new T.Group(),
-                    arm = new T.Group();
-                b.position.copy(at(u));
-                b.rotation.y = turn;
-                arm.rotation.z = rise;
-                const twig = new T.Mesh(new T.CylinderGeometry(0.55, 1, len, 5), bark);
-                twig.rotation.z = -Math.PI / 2;
-                twig.position.x = len / 2;
-                const tip = fan(len * 0.42, snow);
-                tip.position.x = len;
-                arm.add(twig, tip);
-                b.add(arm);
-                grp.add(b);
-            });
-            // The bowed tip: a fan pointing the way the top bends.
-            const tipDir = dirs[dirs.length - 1],
-                top = fan(16, true);
-            top.position.copy(trunk[trunk.length - 1]);
-            top.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), tipDir);
-            grp.add(top);
-            // The highest branch carries the bauble, and droops under it.
-            const bb = new T.Group(),
-                barm = new T.Group(),
-                blen = 32;
-            bb.position.copy(at(0.66));
-            bb.rotation.y = 0.7;
-            barm.rotation.z = -0.15;
-            const btw = new T.Mesh(new T.CylinderGeometry(0.5, 0.9, blen, 5), bark);
-            btw.rotation.z = -Math.PI / 2;
-            btw.position.x = blen / 2;
-            const btip = fan(12, false);
-            btip.position.x = blen;
-            btip.rotation.z = -0.55;
-            const bx = blen * 0.82;
-            // The bauble hangs from its own pivot, so it can swing (kept out of the baked mesh).
-            const pend = new T.Group();
-            pend.position.set(bx, 0, 0);
-            const string = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 8, 4), std(0xc9a640));
-            string.position.set(0, -4, 0);
-            const bauble = new T.Mesh(
-                new T.SphereGeometry(8.5, 20, 14),
-                std(0xc81e2a, { roughness: 0.25, metalness: 0.3 }),
-            );
-            bauble.position.set(0, -16, 0);
-            const cap = new T.Mesh(
-                new T.CylinderGeometry(2.2, 2.2, 3, 8),
-                std(0xd4b24c, { roughness: 0.4, metalness: 0.6 }),
-            );
-            cap.position.set(0, -8, 0);
-            pend.add(string, bauble, cap);
-            barm.add(btw, btip, pend);
-            grp.userData.pend = pend;
-            bb.add(barm);
-            grp.add(bb);
-            grp.traverse((o) => {
-                if (o.isMesh) o.castShadow = true;
-            });
-            return grp;
-        };
-
-        const makeSnowman = (party = false) => {
-            // Hand-made: three balls not quite stacked straight, the whole thing leaning a little,
-            // twig arms at odd angles, and a battered top hat (at New Year, a party hat instead).
-            const grp = new T.Group(),
-                body = new T.Group();
-            grp.add(body);
-            body.rotation.set(0.03, -0.22, 0.13);
-            const r1 = 52,
-                r2 = 38,
-                r3 = 27,
-                y1 = r1 * 0.92,
-                y2 = y1 + r1 * 0.78 + r2 * 0.72,
-                y3 = y2 + r2 * 0.8 + r3 * 0.78;
-            const balls = [
-                [r1, 0, y1, 0, 0],
-                [r2, 6, y2, -3, 0.12],
-                [r3, -3, y3, 4, -0.1],
-            ].map(([r, x, y, z, ry]) => {
-                const g = new T.Group();
-                g.position.set(x, y, z);
-                g.rotation.y = ry;
-                g.add(new T.Mesh(fluff(new T.SphereGeometry(r, 40, 28), 1.2), snowMat));
-                body.add(g);
-                return g;
-            });
-            const [, mid, head] = balls;
-            const coal = std(0x18181c, { roughness: 0.6 });
-            const on = (g, r, dx, dy, size) => {
-                const d = new T.Vector3(dx, dy, 1).normalize();
-                const m = new T.Mesh(new T.SphereGeometry(size, 10, 8), coal);
-                m.position.set(d.x * r, d.y * r, d.z * r);
-                g.add(m);
-            };
-            [
-                [-0.3, 0.42, 3.4],
-                [0.34, 0.38, 3.1],
-            ].forEach(([dx, dy, sz]) => on(head, r3, dx, dy, sz));
-            for (let i = 0; i < 5; i++)
-                on(head, r3, -0.34 + i * 0.17, -0.1 - 0.1 * Math.sin((i / 4) * Math.PI) + (i === 3 ? 0.03 : 0), 2.1);
-            [
-                [0.04, 0.44],
-                [-0.02, 0.1],
-                [0.05, -0.25],
-            ].forEach(([dx, dy]) => on(mid, r2, dx, dy, 3.6));
-            const nose = new T.Mesh(new T.ConeGeometry(5.5, 34, 16), std(0xe67e22, { roughness: 0.7 }));
-            nose.geometry.rotateX(Math.PI / 2);
-            nose.position.set(4, 3, r3 + 14);
-            nose.rotation.set(0.08, 0.3, 0);
-            head.add(nose);
-            // Arms: fairly straight twigs, one higher and flatter than the other, each with a single small fork.
-            const twig = std(0x5a3c22, { roughness: 1 });
-            [
-                [-1, 1.28, 0.25, 76],
-                [1, 1.02, -0.2, 68],
-            ].forEach(([sd, ang, fwd, len]) => {
-                const arm = new T.Group();
-                const main = new T.Mesh(new T.CylinderGeometry(1.7, 3, len, 6), twig);
-                main.position.y = len / 2;
-                main.rotation.z = sd * 0.04;
-                const br = new T.Mesh(new T.CylinderGeometry(0.9, 1.4, 18, 5), twig);
-                br.position.set(-sd * 4, len * 0.74, 0);
-                br.rotation.z = sd * 0.55;
-                arm.add(main, br);
-                arm.position.set(sd * r2 * 0.86, 6 + (sd < 0 ? 4 : -2), -3);
-                arm.rotation.set(fwd, 0, -sd * ang);
-                mid.add(arm);
-            });
-            const scarfMat = std(0xa8262c, { roughness: 1 });
-            const scarf = new T.Mesh(new T.TorusGeometry(r3 * 0.68, 6.5, 12, 36), scarfMat);
-            scarf.rotation.x = Math.PI / 2 - 0.12;
-            scarf.rotation.y = 0.1;
-            scarf.position.y = -r3 * 0.9;
-            const tail = new T.Mesh(new T.BoxGeometry(13, 44, 4), scarfMat);
-            tail.geometry.translate(0, -20, 0);
-            tail.position.set(10, -r3 * 0.95, r3 * 0.68);
-            head.add(scarf, tail);
-            if (party) {
-                // A striped party hat at a jaunty angle, with a pompom, big enough to sit down over the top of his head.
-                const stripes = canvasTex(256, 256, (g, cw, ch) => {
-                    g.fillStyle = '#f2c230';
-                    g.fillRect(0, 0, cw, ch);
-                    g.fillStyle = '#d6336c';
-                    for (let i = -4; i < 8; i++) {
-                        g.beginPath();
-                        g.moveTo(i * 48, 0);
-                        g.lineTo(i * 48 + 24, 0);
-                        g.lineTo(i * 48 + 24 + 90, ch);
-                        g.lineTo(i * 48 + 90, ch);
-                        g.fill();
-                    }
-                    g.fillStyle = '#ffffff';
-                    for (let i = 0; i < 26; i++) {
-                        g.beginPath();
-                        g.arc((i * 71) % cw, (i * 113) % ch, 5, 0, Math.PI * 2);
-                        g.fill();
-                    }
-                });
-                const hat = new T.Group();
-                const cone = new T.Mesh(
-                    new T.ConeGeometry(23, 62, 36, 1, true),
-                    std(0xffffff, { map: stripes, roughness: 0.6, side: T.DoubleSide }),
-                );
-                cone.position.y = 31;
-                const pom = new T.Mesh(fluff(new T.SphereGeometry(8, 16, 12), 1), std(0xf4f1ea, { roughness: 1 }));
-                pom.position.y = 63;
-                const trim = new T.Mesh(new T.TorusGeometry(23, 3.2, 8, 32), std(0x3a7de0, { roughness: 0.8 }));
-                trim.rotation.x = Math.PI / 2;
-                hat.add(cone, pom, trim);
-                hat.position.set(-2, r3 * 0.6, 0);
-                hat.rotation.set(-0.12, 0, 0.26);
-                head.add(hat);
-                grp.scale.setScalar(1.22);
-                grp.userData.tail = tail;
-                return grp;
-            }
-            // The top hat, tipped back and to one side.
-            const felt = std(0x1c1c22, { roughness: 0.75 });
-            const hat = new T.Group();
-            const brim = new T.Mesh(new T.CylinderGeometry(29, 29, 3, 32), felt);
-            const crown = new T.Mesh(new T.CylinderGeometry(18, 19.5, 36, 28), felt);
-            crown.position.y = 19;
-            const band = new T.Mesh(new T.CylinderGeometry(19.8, 19.8, 7, 28), std(0x8a1f24, { roughness: 0.8 }));
-            band.position.y = 5.5;
-            hat.add(brim, crown, band);
-            hat.position.set(2, r3 * 0.82, -2);
-            hat.rotation.set(-0.14, 0.3, 0.16);
-            head.add(hat);
-            grp.scale.setScalar(1.22);
-            grp.userData.tail = tail;
-            return grp;
-        };
-        // A bank of snow across the ground: barely there on the left, building up to the right, with soft
-        // wind ripples on it.
-        const makeBank = (W, Dz) => {
-            const geo = new T.PlaneGeometry(W, Dz, 220, 90);
-            geo.rotateX(-Math.PI / 2);
-            const pos = geo.attributes.position,
-                col = new Float32Array(pos.count * 4);
-            for (let i = 0; i < pos.count; i++) {
-                const x = pos.getX(i),
-                    z = pos.getZ(i),
-                    u = x / (W / 2),
-                    v = z / (Dz / 2);
-                const e = smooth((1 - u * u * 0.85 - v * v) * 1.8);
-                // The crest wanders a little front to back, so it is not a straight ridge.
-                const wob = 0.08 * Math.sin(z * 0.021 + 1.3) + 0.05 * Math.sin(z * 0.047 + 4.1);
-                const ramp = Math.pow(smooth((u + 0.05 + wob) / 0.85), 2.6),
-                    tail = smooth((1.02 - u) / 0.42);
-                const swell = 1 + 0.12 * Math.sin(u * 5.3 + z * 0.012) * Math.sin(z * 0.03 + u * 2);
-                let rip = 0;
-                for (const [a, k] of [
-                    [-0.12, 0.7],
-                    [0.14, 1],
-                    [0.38, 0.8],
-                ]) {
-                    const d = (x - (a * (W / 2) + 0.28 * z + 6 * Math.sin(z * 0.025 + a * 7))) / 38;
-                    rip += k * Math.exp(-d * d * (d < 0 ? 0.6 : 1.4));
-                }
-                // A smaller hump of snow on the way, before the big crest.
-                const hd = (x - (0.1 * (W / 2) + 0.28 * z + 8 * Math.sin(z * 0.02 + 2))) / 58;
-                const hump = Math.exp(-hd * hd * (hd < 0 ? 0.55 : 1.3)) * smooth((v + 1) / 0.5) * smooth((1 - v) / 0.5);
-                const hy = (104 * ramp * tail * swell + 40 * hump + 7 * rip * smooth((u + 0.3) / 0.4) * tail + 1.5) * e;
-                pos.setY(i, hy);
-                col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = 1;
-                // Where it is barely raised it fades out, so it rises out of the snow under it rather than sitting on it.
-                col[i * 4 + 3] = smooth(e * 2.2) * smooth((hy - 2) / 16);
-            }
-            geo.setAttribute('color', new T.BufferAttribute(col, 4));
-            geo.computeVertexNormals();
-            // (Where it has faded right out it is dropped, so it can't hide the presents behind an invisible edge.)
-            const m = new T.Mesh(
-                geo,
-                std(0xdbe5f1, {
-                    roughness: 1,
-                    vertexColors: true,
-                    transparent: true,
-                    alphaTest: 0.12,
-                    envMapIntensity: 0.25,
-                }),
-            );
-            m.rotation.x = 0.1;
-            m.userData.bank = true;
-            return m;
-        };
         const eggTex = ([c0, c1]) =>
             canvasTex(256, 128, (g, cw, ch) => {
                 g.fillStyle = c0;
@@ -1700,65 +1230,18 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
         };
         // What stands on the ground for each look, built when the look changes: [object, screen x, depth, shadow radius].
         let props = [];
-        // Grouped on the left: a back row, a front row and one off to the side; one stacked on another.
-        const PRESENT_SET = [
-            [20, 0.1, [58, 42, 50, '#b3202a', 'stripes', '#d94a4a', '#f2d06b'], 0.45],
-            [105, 0.1, [50, 62, 50, '#1f6e43', 'stars', '#f2d06b', '#d63a3a'], -0.35],
-            [185, 0.1, [44, 34, 44, '#d6a531', 'stripes', '#f5e0a0', '#1f6e43'], 0.2],
-            [55, 0.8, [58, 40, 50, '#3a5fb0', 'dots', '#e9eef3', '#f0f0f0'], 0.6],
-            [140, 0.8, [36, 48, 36, '#b3202a', 'stars', '#f6e7b0', '#e9eef3'], -0.15],
-            [220, 0.8, [40, 30, 40, '#6b3fa0', 'dots', '#f2d06b', '#f2d06b'], 0.35],
-            [268, 0.45, [30, 26, 30, '#c9ced6', 'stripes', '#eef1f5', '#b3202a'], -0.5],
-        ];
         const buildProps = (lk) => {
             propRoot.children.slice().forEach((c) => propRoot.remove(c));
             props = [];
-            const place = (obj, sxStar, depth, shadow, lift = 0, zk = 40) => {
-                const sx = X(sxStar),
+            const stand = (obj, x, { depth, shadow = 0, lift = 0, zk = 40, step }) => {
+                const sx = X(x),
                     sy = groundAt(sx, depth),
                     [wx, wy] = toWorld(sx, sy);
                 obj.position.set(wx, wy + lift, depth * zk);
                 propRoot.add(obj);
-                props.push({ obj, sx, sy, shadow, lift });
+                props.push({ obj, sx, sy, shadow, lift, step });
             };
-            // The same drift in every snowy scene, so nothing shifts between them.
-            if (lk === 'winter' || lk === 'christmas' || lk === 'midwinter' || lk === 'newyear')
-                place(makeBank(800, 500), 570, 0.15, 0);
-            // Sticking out of the drift on the right: its foot is buried. (Also at Midwinter and New Year.)
-            if (lk === 'christmas' || lk === 'newyear' || lk === 'midwinter') {
-                const sap = makeSapling(),
-                    pend = sap.userData.pend;
-                sap.updateMatrixWorld(true);
-                const pivot = new T.Vector3().setFromMatrixPosition(pend.matrixWorld),
-                    hang = new T.Quaternion();
-                pend.getWorldQuaternion(hang);
-                pend.parent.remove(pend);
-                const tree = bake(sap),
-                    pg = new T.Group();
-                pend.position.set(0, 0, 0);
-                pend.quaternion.copy(hang);
-                // The swing is about the tree's z axis (side to side as we see it), whatever way the branch points.
-                const sw = new T.Group();
-                sw.add(pend);
-                pg.add(sw);
-                pg.position.copy(pivot);
-                tree.add(pg);
-                tree.userData.sway = { pg, sw, pivot, ang: 0, vel: 0 };
-                tree.scale.setScalar(2.1);
-                tree.rotation.y = -0.4;
-                place(tree, 800, 0.12, 0, 4);
-            }
-            if (lk === 'winter') place(makeSnowman(), 25, 0.15, 42);
-            if (lk === 'newyear') place(makeSnowman(true), 25, 0.15, 42);
-            // On Boxing Day the presents have been opened.
-            const boxing = new Date().getMonth() === 11 && new Date().getDate() === 26;
-            if (lk === 'christmas' && !boxing)
-                PRESENT_SET.forEach(([x, dep, spec, rot, on]) => {
-                    const g = bake(makePresent(spec));
-                    g.rotation.y = rot;
-                    g.scale.setScalar(1.8);
-                    place(g, 150 + (x - 150) * 1.38, dep, on ? 0 : spec[0] * s * 1.38, (on || 0) * 1.8, 120);
-                });
+            LOOKS[lk].props?.(world, stand);
             if (lk === 'stpatrick') {
                 // The pot of gold at the rainbow's foot: an iron cauldron on three stubby legs, heaped with gold coins.
                 const pot = new T.Group(),
@@ -1854,7 +1337,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 });
                 potB.userData.pot = { k: 0 };
                 potB.scale.setScalar(0.001);
-                place(potB, 397 + (grx * 0.86 - 3 * 9 * s * 1.6) / s, 0.3, 44 * s, 0, 40);
+                stand(potB, 397 + (grx * 0.86 - 3 * 9 * s * 1.6) / s, { depth: 0.3, shadow: 44 * s });
             }
             if (lk === 'easter')
                 [
@@ -1875,21 +1358,11 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 });
         };
         let lastPropT = 0;
-        // A scene's snowShade (see scenes/types.ts): the colour all its snow is multiplied by at night strength n, as
-        // [r, g, b] from 0 to 1 (white by day), or null where the scene has none. Used on the ground, the drift, snow on
-        // the props and on the star, so it all sits in the same shadow.
-        const shadeRGB = (n) => {
-            const hex = LOOKS[look]?.snowShade;
-            if (!hex) return null;
-            return [1, 3, 5].map((i) => 1 - (1 - parseInt(hex.slice(i, i + 2), 16) / 255) * n);
-        };
-        const shadeC = new T.Color();
         const lightC = new T.Color();
-        const shadeColor = (n) => shadeC.setRGB(...shadeRGB(n), T.SRGBColorSpace);
         const stepProps = (t, on) => {
             const dtP = Math.min(0.05, Math.max(0, t - lastPropT));
             lastPropT = t;
-            const lit = 1 - 0.55 * night * (look === 'midwinter' ? 0.25 : 1);
+            const lit = 1 - 0.55 * night * (LOOKS[look].nightLight?.dim ?? 1);
             propHemi.intensity = 0.7 * lit;
             propKey.intensity = 1.9 * lit;
             // A scene's nightLight (see scenes/types.ts): the props take the colours of its light at night, so they sit in
@@ -1906,28 +1379,14 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 propKey.color.lerp(lightC.set(NL.key), nl);
                 propScene.environmentIntensity = 0.3 * (1 - (1 - NL.env) * nl);
             }
-            // The snow on the snowman and the tree goes a little grey at night, a touch less than the drift so he still shows
-            // (or takes the scene's own snow shade).
-            // (Not where the scene has its own night light: that already colours them, and both made the drift muddy.)
-            const shaded = !!LOOKS[look]?.snowShade && !LOOKS[look]?.nightLight;
-            snowMat.color.setScalar(shaded || LOOKS[look]?.nightLight ? 1 : 1 - 0.3 * night);
-            if (shaded) snowMat.color.multiply(shadeColor(night));
             props.forEach((p) => {
-                // The snowbank goes blue-grey at night like the snow under it.
-                if (p.obj.userData.bank) {
-                    const dk = shaded || LOOKS[look]?.nightLight ? 1 : 1 - 0.4 * night;
-                    p.obj.material.color.setHex(0xdbe5f1).multiplyScalar(dk);
-                    if (shaded) p.obj.material.color.multiply(shadeColor(night));
-                    p.obj.material.envMapIntensity = 0.25 * dk;
-                }
+                p.step?.(world, dtP);
                 if (p.egg) {
                     const k = easeOutBack(clamp01((t - p.obj.userData.pop) / 0.7)),
                         wig = on('wiggle');
                     p.obj.scale.setScalar(Math.max(0.001, k) * (p.obj.userData.size || 1));
                     p.obj.children[0].rotation.z = p.obj.userData.tilt + wig * 0.2 * Math.sin(t * 20 + p.sx);
                 }
-                if (p.obj.userData.tail)
-                    p.obj.userData.tail.rotation.z = 0.15 + Math.sin(t * 1.6) * 0.12 * breeze(t, p.sx);
                 const pg = p.obj.userData.pot;
                 if (pg) {
                     // Up with a bounce once the rainbow is in; down again when its gold has gone.
@@ -1935,27 +1394,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                     pg.k += (want2 - pg.k) * Math.min(1, dtP * 5);
                     const kk = want2 ? easeOutBack(clamp01(pg.k)) : pg.k;
                     p.obj.scale.setScalar(Math.max(0.001, kk * 1.5));
-                }
-                const sway = p.obj.userData.sway;
-                if (sway) {
-                    // The sapling in the blizzard: it bends right over with the wind in gusts and shivers; the bauble swings on its
-                    // string, pushed by the bend and jiggled by the gusts, and settles after.
-                    const bz = on('blizzard');
-                    const bend =
-                        bz * (0.55 + 0.3 * Math.sin(t * 1.9) * Math.sin(t * 0.7 + 1)) + bz * 0.06 * Math.sin(t * 13);
-                    const db = (bend - (sway.bend || 0)) / Math.max(dtP, 0.001);
-                    sway.bend = bend;
-                    treeBend.value = bend;
-                    const h = clamp01(sway.pivot.y / 190) ** 2;
-                    sway.pg.position.set(
-                        sway.pivot.x + bend * 46 * h,
-                        sway.pivot.y - bend * bend * 10 * h * clamp01(sway.pivot.y / 190),
-                        sway.pivot.z,
-                    );
-                    const target = 0.5 * bz + 0.18 * bz * Math.sin(t * 9.5);
-                    sway.vel += ((target - sway.ang) * 40 - sway.vel * 2.2 - db * 0.9) * dtP;
-                    sway.ang += sway.vel * dtP;
-                    sway.sw.rotation.z = sway.ang;
                 }
             });
         };
@@ -3238,248 +2676,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             fc.stroke();
             fc.restore();
         };
-        // A sleigh and four reindeer, in colour (it flies by day), facing +x, about 200 px long at scale 1.
-        const sleigh = (g, x, y, ang, sc, t) => {
-            const FUR = '#8a5a34',
-                DARK = '#5a3a22',
-                ANTLER = '#c9a27a',
-                RED = '#c8202c',
-                GOLD = '#d6a83a',
-                WHITE = '#f6f4ee',
-                SKIN = '#f0c6a4';
-            g.save();
-            g.translate(x, y);
-            g.rotate(ang);
-            g.scale(sc, sc);
-            g.lineCap = 'round';
-            g.lineJoin = 'round';
-            // The reins.
-            g.strokeStyle = DARK;
-            g.lineWidth = 1.2;
-            g.beginPath();
-            g.moveTo(-4, -14);
-            g.lineTo(150, -14);
-            g.stroke();
-            for (let i = 0; i < 4; i++) {
-                const rx = 40 + i * 34,
-                    ph = t * 13 + i * 0.9,
-                    a1 = Math.sin(ph) * 0.7,
-                    a2 = Math.sin(ph + Math.PI) * 0.7;
-                // Legs first, behind the body.
-                g.strokeStyle = DARK;
-                g.lineWidth = 2;
-                [
-                    [rx + 8, a1],
-                    [rx + 5, a1 * 0.6],
-                    [rx - 8, a2],
-                    [rx - 5, a2 * 0.6],
-                ].forEach(([lx, a]) => {
-                    g.beginPath();
-                    g.moveTo(lx, -9);
-                    g.lineTo(lx + Math.sin(a) * 10, -9 + Math.cos(a) * 10);
-                    g.stroke();
-                });
-                g.fillStyle = FUR;
-                g.beginPath();
-                g.ellipse(rx, -12, 12, 5.5, -0.08, 0, Math.PI * 2);
-                g.fill();
-                // A paler belly.
-                g.fillStyle = '#b98a5e';
-                g.beginPath();
-                g.ellipse(rx, -9.5, 8, 2.4, -0.08, 0, Math.PI * 2);
-                g.fill();
-                g.strokeStyle = FUR;
-                g.lineWidth = 4;
-                g.beginPath();
-                g.moveTo(rx + 8, -14);
-                g.lineTo(rx + 15, -22);
-                g.stroke();
-                g.fillStyle = FUR;
-                g.beginPath();
-                g.ellipse(rx + 18, -23, 5.5, 2.8, 0.3, 0, Math.PI * 2);
-                g.fill();
-                g.strokeStyle = ANTLER;
-                g.lineWidth = 1.3;
-                g.beginPath();
-                g.moveTo(rx + 14, -25);
-                g.lineTo(rx + 11, -33);
-                g.moveTo(rx + 12.5, -29);
-                g.lineTo(rx + 8, -31);
-                g.moveTo(rx + 15.5, -25);
-                g.lineTo(rx + 16.5, -34);
-                g.moveTo(rx + 16, -30);
-                g.lineTo(rx + 20, -33);
-                g.stroke();
-                // A white tail.
-                g.strokeStyle = WHITE;
-                g.lineWidth = 2;
-                g.beginPath();
-                g.moveTo(rx - 11, -14);
-                g.lineTo(rx - 15, -17);
-                g.stroke();
-                // A red harness strap.
-                g.strokeStyle = RED;
-                g.lineWidth = 1.6;
-                g.beginPath();
-                g.moveTo(rx + 5, -17);
-                g.lineTo(rx + 7, -7.5);
-                g.stroke();
-            }
-            // The lead reindeer's red nose, glowing.
-            g.save();
-            g.fillStyle = '#e0242f';
-            g.shadowColor = 'rgba(255,60,60,0.9)';
-            g.shadowBlur = 8;
-            g.beginPath();
-            g.arc(40 + 3 * 34 + 23, -22, 2.4, 0, Math.PI * 2);
-            g.fill();
-            g.restore();
-            // The runners, in gold.
-            g.strokeStyle = GOLD;
-            g.lineWidth = 2;
-            g.beginPath();
-            g.moveTo(-48, 6);
-            g.lineTo(2, 6);
-            g.quadraticCurveTo(12, 6, 10, -2);
-            g.stroke();
-            g.beginPath();
-            g.moveTo(-36, 0);
-            g.lineTo(-36, 6);
-            g.moveTo(-10, 0);
-            g.lineTo(-10, 6);
-            g.stroke();
-            // The sack (behind Santa), Santa's red coat with its white trim, his face, beard and hat.
-            // The sack: big and brown, its bottom down in the sleigh (hidden by the body, drawn after), drawn in a little at
-            // the top by a rope round its wide neck, with a couple of presents poking out of its mouth.
-            const SACK = '#7a4a2a',
-                ROPE = '#e2c48a';
-            g.fillStyle = SACK;
-            g.beginPath();
-            g.moveTo(-42, -7);
-            g.bezierCurveTo(-60, -20, -61, -40, -50, -46);
-            g.quadraticCurveTo(-46, -47.5, -45, -49);
-            g.lineTo(-25, -49);
-            g.quadraticCurveTo(-24, -47, -21, -45);
-            g.bezierCurveTo(-16, -37, -17, -18, -22, -7);
-            g.closePath();
-            g.fill();
-            // The presents, behind the mouth.
-            g.save();
-            g.translate(-40, -57.5);
-            g.rotate(-0.2);
-            g.fillStyle = GOLD;
-            g.fillRect(-6.5, -5.5, 13, 11);
-            g.fillStyle = '#c8202c';
-            g.fillRect(-1.1, -5.5, 2.2, 11);
-            g.fillRect(-6.5, -1.1, 13, 2.2);
-            g.beginPath();
-            g.ellipse(-3, -7.2, 3.2, 1.8, -0.5, 0, Math.PI * 2);
-            g.ellipse(3, -7.2, 3.2, 1.8, 0.5, 0, Math.PI * 2);
-            g.fill();
-            g.restore();
-            g.save();
-            g.translate(-29, -56);
-            g.rotate(0.22);
-            g.fillStyle = '#2f8a4a';
-            g.fillRect(-5, -5, 10, 10);
-            g.fillStyle = GOLD;
-            g.fillRect(-0.9, -5, 1.8, 10);
-            g.fillRect(-5, -0.9, 10, 1.8);
-            g.restore();
-            // The mouth: the sack's top above the rope, flaring out a little, its edge loosely gathered.
-            g.fillStyle = SACK;
-            g.beginPath();
-            g.moveTo(-45, -48.5);
-            g.quadraticCurveTo(-50, -52, -50, -54.5);
-            g.quadraticCurveTo(-46, -52.5, -43, -54);
-            g.quadraticCurveTo(-39, -52, -35, -53.6);
-            g.quadraticCurveTo(-31, -52, -27, -53.8);
-            g.quadraticCurveTo(-23.5, -52.5, -20.5, -54.2);
-            g.quadraticCurveTo(-21, -51.5, -25, -48.5);
-            g.closePath();
-            g.fill();
-            // The rope round the neck, tied in a knot at the front with its ends hanging down.
-            g.strokeStyle = ROPE;
-            g.lineWidth = 1.8;
-            g.beginPath();
-            g.moveTo(-45.5, -49);
-            g.quadraticCurveTo(-35, -47.4, -24.5, -49);
-            g.stroke();
-            g.lineWidth = 1.1;
-            g.beginPath();
-            g.moveTo(-33.5, -48);
-            g.quadraticCurveTo(-35.5, -44.5, -36, -40.5);
-            g.moveTo(-32.5, -48);
-            g.quadraticCurveTo(-31, -44.5, -30.5, -41);
-            g.stroke();
-            g.fillStyle = ROPE;
-            g.beginPath();
-            g.arc(-33, -48, 1.5, 0, Math.PI * 2);
-            g.fill();
-            g.fillStyle = RED;
-            g.beginPath();
-            g.ellipse(-19, -17, 8, 9, 0, 0, Math.PI * 2);
-            g.fill();
-            g.strokeStyle = 'rgba(60,0,10,0.35)';
-            g.lineWidth = 0.9;
-            g.stroke();
-            g.fillStyle = SKIN;
-            g.beginPath();
-            g.arc(-16, -29, 4.5, 0, Math.PI * 2);
-            g.fill();
-            g.fillStyle = WHITE;
-            g.beginPath();
-            g.moveTo(-20, -28);
-            g.quadraticCurveTo(-18, -20, -13, -22);
-            g.quadraticCurveTo(-11.5, -26, -12, -28);
-            g.closePath();
-            g.fill();
-            g.fillStyle = RED;
-            g.beginPath();
-            g.moveTo(-21.5, -32);
-            g.lineTo(-10, -32);
-            g.quadraticCurveTo(-10.5, -40, -15, -44);
-            g.quadraticCurveTo(-21, -46.5, -26, -42);
-            g.quadraticCurveTo(-20.5, -41.5, -18.5, -38.5);
-            g.quadraticCurveTo(-20.5, -35, -21.5, -32);
-            g.fill();
-            g.fillStyle = WHITE;
-            g.beginPath();
-            g.roundRect(-23, -34.5, 14.5, 4, 2);
-            g.fill();
-            g.beginPath();
-            g.arc(-26.5, -41.5, 2.8, 0, Math.PI * 2);
-            g.fill();
-            // The arm holding the reins.
-            g.strokeStyle = RED;
-            g.lineWidth = 2.5;
-            g.beginPath();
-            g.moveTo(-15, -20);
-            g.lineTo(-4, -14);
-            g.stroke();
-            // The sleigh's body in front, red with a gold rim.
-            g.fillStyle = RED;
-            g.beginPath();
-            g.moveTo(-46, -22);
-            g.quadraticCurveTo(-50, -2, -36, 0);
-            g.lineTo(-2, 0);
-            g.quadraticCurveTo(8, -4, 6, -14);
-            g.quadraticCurveTo(2, -10, -6, -9);
-            g.lineTo(-38, -9);
-            g.lineTo(-40, -22);
-            g.closePath();
-            g.fill();
-            g.strokeStyle = GOLD;
-            g.lineWidth = 1.4;
-            g.beginPath();
-            g.moveTo(-40, -22);
-            g.lineTo(-38, -9);
-            g.lineTo(-6, -9);
-            g.quadraticCurveTo(2, -10, 6, -14);
-            g.stroke();
-            g.restore();
-        };
-
         Object.values(LOOKS).forEach((sc) => sc.init?.(world));
 
         // ---- The ground: an oval patch under the star that fades out at its edges, different for each look.
@@ -3696,7 +2892,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             let img = groundImg.c;
             if (GROUNDS[look].snow && night > 0.01) {
                 // (Or, where the scene has a snow shade, multiplied by that.)
-                const sh = shadeRGB(night),
+                const sh = snowShade(world),
                     dk = Math.round((sh ? 1 : 0.4) * night * 60) / 60;
                 if (dk > 0) {
                     const gd = groundImg.dark || (groundImg.dark = { c: document.createElement('canvas'), k: -1 });
@@ -4008,11 +3204,8 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             ev = null,
             nextEv = 0,
             evCount = 0,
-            relStart = null,
-            shed = false;
+            relStart = null;
         let coins = [],
-            flakes = [],
-            chunks = [],
             drops = [],
             beads = [],
             wake = [],
@@ -4033,8 +3226,9 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             paleSky = 0,
             shove = 0,
             shoveV = 0;
+        // The shudder after a blizzard: when it starts, and how strong it is now.
         let shakeAt = -99,
-            shakeShed = true;
+            shake = 0;
         // The star's own moves, now and then (the relief's rise among them).
         let tiltV = 0,
             tiltE = 0;
@@ -4054,9 +3248,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             windUp = 0,
             ringAt = () => 0;
         const ripV = new T.Vector3();
-        let acc = 0,
-            drift = 0,
-            night = 0;
+        let night = 0;
         // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
         // quietAt: when the last thing playing (event, move, rise, shake) stopped; aloneMoved: the star alone has had its move.
         // roundEnd: the event count the scene's last round ends at, set when HOLD is up.
@@ -4079,14 +3271,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             r: rand(0.4, 1.3),
             ph: rand(0, 6.3),
         }));
-        const flake = (anywhere, fromLeft) => ({
-            x: fromLeft ? rand(-30, -5) : rand(-40, w + 40),
-            y: anywhere || fromLeft ? rand(-10, h) : rand(-60, -5),
-            r: rand(1.3, 3.4),
-            vy: rand(22, 45),
-            vx: rand(-5, 5),
-            ph: rand(0, 6.3),
-        });
         const leaf = (anywhere, fromLeft) => ({
             x: fromLeft ? rand(-40, -10) : rand(-20, w),
             y: fromLeft ? rand(0, h * 0.8) : anywhere ? rand(-10, h) : rand(-40, -10),
@@ -4412,19 +3596,15 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             nextEv = 3;
             evCount = 0;
             relStart = null;
-            shed = false;
             shakeAt = -99;
-            shakeShed = true;
             move = null;
             nextMove = 18;
-            chunks = [];
             drops = [];
             beads = [];
             wake = [];
             trail = [];
             flowers = [];
             nextBloom = 0;
-            flakes = [];
             leaves = [];
             stems = [];
             bees = [];
@@ -4448,10 +3628,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 look === 'midsummer'
             )
                 groundStems(look);
-            acc = look === 'newyear' ? 0.3 : 0.35;
-            drift = 0;
-            if (look === 'winter' || look === 'christmas' || look === 'newyear' || look === 'midwinter')
-                for (let i = 0; i < (look === 'midwinter' ? 45 : 130); i++) flakes.push(flake(true));
             if (look === 'autumn') for (let i = 0; i < 12; i++) leaves.push(leaf(true));
             LOOKS[look].reset?.(world);
             if (
@@ -4543,11 +3719,8 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             }
         };
         const endEvent = (t) => {
-            // After a blizzard the star shudders, its pieces pull apart a little, and the snow falls off.
-            if (ev.name === 'blizzard') {
-                shakeAt = t + 0.8;
-                shakeShed = false;
-            }
+            // After a blizzard the star shudders, its pieces pull apart a little, and the snow falls off (see shared/snow.ts).
+            if (EVENTS[ev.name].shakes) shakeAt = t + 0.8;
             if (ev.name === 'shower' && (ev.blooms || 0) < 2) for (let i = 0; i < 2; i++) bloom(t + 0.3 + i * 0.5);
             ev = null;
             nextEv = t + rand(13, 20);
@@ -4712,10 +3885,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             // Events and the relief take turns.
             if (this.cmd.raise) {
                 this.cmd.raise = false;
-                if (relStart === null) {
-                    relStart = now;
-                    shed = false;
-                }
+                if (relStart === null) relStart = now;
             }
             if (this.cmd.play) {
                 this.cmd.play = false;
@@ -4748,7 +3918,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                     const step = STAR_RUN[runAt++ % STAR_RUN.length];
                     if (step === 'relief') {
                         relStart = now;
-                        shed = false;
                         runNext = t + LOOP / 1000 + 2;
                     } else {
                         move = { name: step, start: t, dur: MOVE_DUR[step] };
@@ -4800,10 +3969,8 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 const name = names[Math.floor(Math.random() * names.length)];
                 this.lastMove = name;
                 // The relief rises on its own clock (as from the menu), not as a move.
-                if (name === 'relief') {
-                    relStart = now;
-                    shed = false;
-                } else move = { name, start: t, dur: MOVES[name] };
+                if (name === 'relief') relStart = now;
+                else move = { name, start: t, dur: MOVES[name] };
             }
             if (move && t > move.start + move.dur + 2.5) {
                 move = null;
@@ -4942,7 +4109,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             key.intensity = 1.9 * raised + 3 * ripEnv;
             rim.intensity = 0.7 * raised;
             scene.environmentIntensity = 0.35 * raised + 0.1 * ripEnv;
-            const shake = envelope((t - shakeAt) / 1.8, 0.2, 0.45);
+            shake = envelope((t - shakeAt) / 1.8, 0.2, 0.45);
             meshes.forEach((p, i) => {
                 p.mats.forEach((m) => {
                     m.emissiveIntensity = 1 - Math.max(0.55 * raised, 0.6 * mv);
@@ -5242,8 +4409,8 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 bc.fillStyle = gr;
                 bc.fillRect(0, 0, w, h);
                 bc.fillStyle = '#fff';
-                // (Midwinter draws the real sky instead: see scenes/midwinter.ts.)
-                if (look !== 'midwinter')
+                // (Unless the scene draws its own.)
+                if (!LOOKS[look].ownStars)
                     sky.forEach((p) => {
                         bc.globalAlpha = night * (0.45 + 0.4 * Math.sin(t * 1.5 + p.ph));
                         bc.beginPath();
@@ -5466,24 +4633,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             });
             LOOKS[look].afterGround?.(world);
             drawBlades(bc, false, t, look === 'autumn' ? gust * 1.2 : 0);
-            if (ev && ev.name === 'sleigh') {
-                // An arc across the sky that dips behind the top point and the hat.
-                const f = (t - ev.start) / ev.dur,
-                    sc = 0.9;
-                const x = -220 + (w + 440) * f,
-                    y = H0 * 0.8 - H0 * 0.5 * Math.sin(Math.PI * f);
-                const ang = Math.atan2(-H0 * 0.5 * Math.PI * Math.cos(Math.PI * f), w + 440) * 0.85;
-                trail.push({
-                    x: x - Math.cos(ang) * 46 * sc,
-                    y: y - Math.sin(ang) * 46 * sc,
-                    vx: rand(-12, 12),
-                    vy: rand(6, 24),
-                    age: 0,
-                    life: rand(0.8, 1.5),
-                    r: rand(1, 2.4),
-                });
-                sleigh(bc, x, y, ang, sc, t);
-            }
             LOOKS[look].behindEvents?.(world);
             if (ev && ev.name === 'rainbow') {
                 // A rainbow sweeps in from the left behind the star, its right foot on the grass where the gold comes down; it
@@ -5681,321 +4830,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                     return [L[0] * i0 + L[2] * i1, L[1] * i0 + L[3] * i1, L[0] * i2 + L[2] * i3, L[1] * i2 + L[3] * i3];
                 });
             } else paneL = null;
-            const snowy = look === 'winter' || look === 'christmas' || look === 'newyear' || look === 'midwinter';
-            const blizzard = on('blizzard');
-
-            if (snowy) {
-                // Snow builds up, faster in a blizzard, which also drives it onto the slopes that face the wind.
-                acc = Math.min(1, acc + dt * (0.018 + 0.11 * blizzard));
-                drift = Math.min(1, drift + dt * 0.16 * blizzard);
-                if ((k > 0.05 && !shed) || (shake > 0.6 && !shakeShed)) {
-                    // The star throws its snow off as it flies apart, or shakes it off after a blizzard.
-                    if (k > 0.05) shed = true;
-                    else shakeShed = true;
-                    caps.forEach((c) =>
-                        c.pts.forEach((p, i) => {
-                            if (i % 2 || p.w < 0.2) return;
-                            const [x, y] = proj(c.k, p.x, p.y, 22);
-                            chunks.push({
-                                x,
-                                y,
-                                vx: rand(-40, 40),
-                                vy: rand(-80, 10),
-                                r: rand(1.5, 3.5) * (0.6 + acc),
-                            });
-                        }),
-                    );
-                    acc *= 0.25;
-                    drift *= 0.2;
-                }
-                fc.save();
-                fc.lineJoin = 'round';
-                // (Each cap's shape and colour is kept, so Midwinter can lay its snow again over the frost drawn later.)
-                this.capFills = [];
-                caps.forEach((c) => {
-                    const tops = [],
-                        base = [];
-                    let any = false;
-                    c.pts.forEach((p) => {
-                        const th = (26 * acc * Math.pow(c.flat, 1.1) + 22 * drift * Math.max(0, -c.nx)) * p.w;
-                        if (th > 0.8) any = true;
-                        // Snow lies over the top of the paint, so it shows against the paint and not white on white.
-                        base.push(proj(c.k, p.x - c.nx * th * 0.6, p.y - c.ny * th * 0.6 + 0.5, 22));
-                        tops.push([...proj(c.k, p.x, p.y - th * 0.4, 22), th]);
-                    });
-                    if (!any) return;
-                    fc.beginPath();
-                    base.forEach(([x, y], i) => (i ? fc.lineTo(x, y) : fc.moveTo(x, y)));
-                    for (let i = tops.length - 1; i >= 0; i--) fc.lineTo(tops[i][0], tops[i][1]);
-                    fc.closePath();
-                    // A soft blue edge under the snow: the snow's own shape a little lower, faint, twice (cheaper than a blurred
-                    // shadow, and like it, nothing shows where there is no snow).
-                    fc.fillStyle = 'rgba(60,100,140,0.14)';
-                    fc.save();
-                    fc.translate(0, 1);
-                    fc.fill();
-                    fc.translate(0, 1);
-                    fc.fill();
-                    fc.restore();
-                    // (In the scene's snow shade at night, like the snow on the ground.)
-                    const sh = night > 0.01 && shadeRGB(night);
-                    fc.fillStyle = sh ? `rgb(${sh.map((v) => Math.round(v * 255)).join(',')})` : '#fff';
-                    fc.fill();
-                    {
-                        const pth = new Path2D();
-                        base.forEach(([x, y], i) => (i ? pth.lineTo(x, y) : pth.moveTo(x, y)));
-                        for (let i = tops.length - 1; i >= 0; i--) pth.lineTo(tops[i][0], tops[i][1]);
-                        pth.closePath();
-                        this.capFills.push([pth, fc.fillStyle]);
-                    }
-                    // Only the snow's top edge gets a line, and only where there is snow.
-                    fc.strokeStyle = 'rgba(130,160,195,0.7)';
-                    fc.lineWidth = 1;
-                    fc.beginPath();
-                    let pen = false;
-                    tops.forEach(([x, y, th]) => {
-                        if (th > 1.2) {
-                            if (pen) fc.lineTo(x, y);
-                            else {
-                                fc.moveTo(x, y);
-                                pen = true;
-                            }
-                        } else pen = false;
-                    });
-                    fc.stroke();
-                });
-                fc.restore();
-            }
-
-            if (look === 'christmas') {
-                if (!this.lights) {
-                    const COLS = ['255,70,60', '70,215,120', '255,200,70', '80,150,255', '255,140,60', '250,245,255'];
-                    const pts = [],
-                        wires = [];
-                    let n = 0;
-                    // Each arm of the star (as seen: from its tip to the line across its base) gets its own string, wrapped round
-                    // it. Near the tip a band, across the solid middle a full turn, and at the base, where the inner star's tip
-                    // splits the arm into a V, a turn round each leg. Every turn crosses the face and goes round an edge at each
-                    // end, the outer edges or the inner star's edge at the V's apex (a curl showing just past it), and never
-                    // round the pieces' cut lines, which run through the arms. Laid out on the top arm (d is depth below its tip;
-                    // L and R its outer edges, IL and IR the inner star's edges below the apex) and turned by 72° for the others.
-                    const CX = 396.8,
-                        CY = 400.2,
-                        BULB_GAP = 50,
-                        CURL = 15;
-                    const unit = (x, y) => {
-                        const l = Math.hypot(x, y) || 1;
-                        return [x / l, y / l];
-                    };
-                    const L = (d) => [344.7 - 0.3249 * d, d],
-                        R = (d) => [448.9 + 0.3247 * d, d];
-                    const IL = (d) => [396.8 - 0.3203 * (d - 183.2), d],
-                        IR = (d) => [396.8 + 0.3176 * (d - 183.2), d];
-                    // The turns: a band near the tip, and one turn round each leg of the V: across the long leg (which runs down
-                    // past the shoulder beside the inner star), from its outer edge to the inner star's edge, and across the short
-                    // one, from beside the inner star's point up to the right outer edge. [start, end, sag].
-                    // Each end names the edge it goes round, and which way along that edge its curl turns: +1 towards the base, -1
-                    // towards the tip. The band's two curls turn the same way (both towards the base). On each leg's wire they
-                    // mirror each other: the upper end turns towards the tip and the lower end towards the base, following its
-                    // slant. [edge, depth, way] for each end, then sag.
-                    const EDGES = {
-                        L: [L, [-0.3249, 1]],
-                        R: [R, [0.3247, 1]],
-                        IL: [IL, [-0.3203, 1]],
-                        IR: [IR, [0.3176, 1]],
-                    };
-                    const TURNS = [
-                        [['L', 64, 1], ['R', 50, 1], 6],
-                        [['L', 206, -1], ['IL', 268, 1], 6],
-                        [['IR', 206, 1], ['R', 150, -1], 6],
-                    ];
-                    for (let j = 0; j < 5; j++) {
-                        const ca = Math.cos((j * 2 * Math.PI) / 5),
-                            sa = Math.sin((j * 2 * Math.PI) / 5);
-                        const rot = ([x, y]) => [
-                            CX + (x - CX) * ca - (y - CY) * sa,
-                            CY + (x - CX) * sa + (y - CY) * ca,
-                        ];
-                        const k = pieceAt(...rot([397, 60]));
-                        // Every point of the string is lifted with this arm's piece, so it sits on the arm wherever it is.
-                        const wp = (p) => {
-                            const [x, y] = rot(p);
-                            return { x, y, k };
-                        };
-                        const addBulb = (p, th, u) => {
-                            const [x, y] = rot(p);
-                            if (pts.some((o) => Math.hypot(o.x - x, o.y - y) < 30)) return;
-                            const a = th + (n % 2 ? Math.PI : 0) + rand(-0.45, 0.45);
-                            pts.push({
-                                x,
-                                y,
-                                k,
-                                bulb: true,
-                                a,
-                                col: COLS[n % COLS.length],
-                                ph: rand(0, 6.3),
-                                f1: rand(-0.3, 0.3),
-                                n: n++,
-                                u,
-                            });
-                        };
-                        const bez = (p0, c, p1, v) =>
-                            [0, 1].map((q) => (1 - v) * (1 - v) * p0[q] + 2 * v * (1 - v) * c[q] + v * v * p1[q]);
-                        const off = (p, d, f) => [p[0] + d[0] * f, p[1] + d[1] * f];
-                        TURNS.forEach(([[ea, da, wa], [eb, db, wb], sag], r) => {
-                            const A = EDGES[ea][0](da),
-                                B = EDGES[eb][0](db),
-                                wire = [],
-                                u = unit(B[0] - A[0], B[1] - A[1]);
-                            // A curl: out across the edge (away from the run) and back to the edge a little along it, the given way.
-                            const curl = (E, edge, way, away) => {
-                                const tg = unit(...EDGES[edge][1]);
-                                let o = [-tg[1], tg[0]];
-                                if (o[0] * away[0] + o[1] * away[1] < 0) o = [-o[0], -o[1]];
-                                return [off(E, tg, way * 9), off(off(E, tg, way * 4), o, CURL)];
-                            };
-                            let t = [-u[1], u[0]];
-                            if (t[1] < 0) t = [-t[0], -t[1]];
-                            // Round the first edge, coming from behind.
-                            const [a0, ac] = curl(A, ea, wa, [-u[0], -u[1]]);
-                            for (let q = 0; q <= 5; q++) wire.push(wp(bez(a0, ac, A, q / 5)));
-                            // Across the face.
-                            const at = (v) => [
-                                A[0] + (B[0] - A[0]) * v + t[0] * sag * 4 * v * (1 - v),
-                                A[1] + (B[1] - A[1]) * v + t[1] * sag * 4 * v * (1 - v),
-                            ];
-                            for (let q = 1; q < 24; q++) wire.push(wp(at(q / 24)));
-                            // Round the second edge, to behind.
-                            const [b1, bc] = curl(B, eb, wb, u);
-                            for (let q = 0; q <= 5; q++) wire.push(wp(bez(B, bc, b1, q / 5)));
-                            wires.push(wire);
-                            const len = Math.hypot(B[0] - A[0], B[1] - A[1]),
-                                nb = Math.max(1, Math.round(len / BULB_GAP));
-                            for (let q = 0; q < nb; q++) {
-                                const v = (q + 0.5) / nb,
-                                    p0 = rot(at(v - 0.02)),
-                                    p1 = rot(at(v + 0.02));
-                                addBulb(
-                                    at(v),
-                                    Math.atan2(p1[1] - p0[1], p1[0] - p0[0]),
-                                    (j + 1 - r / TURNS.length) / 5,
-                                );
-                            }
-                        });
-                    }
-                    this.lights = { pts, wires };
-                    // Sprites, drawn once: each colour's glow, and its lit bulb. Drawn at 8 sprite pixels a unit.
-                    const PX = 8;
-                    this.bulbArt = COLS.map((col) => {
-                        const glow = document.createElement('canvas');
-                        glow.width = glow.height = 18 * PX;
-                        const g1 = glow.getContext('2d'),
-                            gg = g1.createRadialGradient(9 * PX, 9 * PX, 0, 9 * PX, 9 * PX, 9 * PX);
-                        gg.addColorStop(0, `rgba(${col},0.75)`);
-                        gg.addColorStop(1, `rgba(${col},0)`);
-                        g1.fillStyle = gg;
-                        g1.fillRect(0, 0, 18 * PX, 18 * PX);
-                        const bulb = document.createElement('canvas');
-                        bulb.width = 8 * PX;
-                        bulb.height = 14 * PX;
-                        const g2 = bulb.getContext('2d');
-                        g2.scale(PX, PX);
-                        g2.translate(4, 0);
-                        g2.fillStyle = '#2b3a30';
-                        g2.fillRect(-2, 0, 4, 3.4);
-                        const bg = g2.createRadialGradient(-0.9, 6.4, 0.4, 0, 7.6, 5.4);
-                        bg.addColorStop(0, 'rgba(255,255,245,1)');
-                        bg.addColorStop(0.35, `rgba(${col},1)`);
-                        bg.addColorStop(1, `rgba(${col},0.85)`);
-                        g2.fillStyle = bg;
-                        g2.beginPath();
-                        g2.ellipse(0, 8, 3.3, 5, 0, 0, Math.PI * 2);
-                        g2.fill();
-                        return { glow, bulb };
-                    });
-                }
-                // Patterns, in turn: a slow twinkle, a wave running round the star, then a chase stepping along the string in
-                // threes. Each blends into the next over a second.
-                const PATS = [
-                        [0, 11],
-                        [1, 8],
-                        [2, 7],
-                    ],
-                    CYCLE = PATS.reduce((sum, [, d]) => sum + d, 0);
-                const pat = (i, p) => {
-                    if (i === 0) {
-                        const u = ((((t + p.n * 0.09 + p.f1) / 3 - (p.n % 3)) % 3) + 3) % 3;
-                        return 1 - 0.55 * (u < 1 ? smooth(u / 0.3) * smooth((1 - u) / 0.3) : 0);
-                    }
-                    if (i === 1) return 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(2 * Math.PI * (p.u * 3 - t * 0.3)));
-                    const f = t * 2.2,
-                        on = (((p.n - Math.floor(f)) % 3) + 3) % 3 === 0,
-                        e = f % 1;
-                    return on
-                        ? 1 - 0.6 * smooth((e - 0.75) / 0.25)
-                        : 0.4 + 0.6 * ((((p.n - Math.floor(f) - 1) % 3) + 3) % 3 === 0 ? smooth((e - 0.75) / 0.25) : 0);
-                };
-                let tc = t % CYCLE,
-                    cur = 0;
-                while (tc >= PATS[cur][1]) {
-                    tc -= PATS[cur][1];
-                    cur++;
-                }
-                const nxt = (cur + 1) % PATS.length,
-                    mix = smooth((tc - (PATS[cur][1] - 1)) / 1);
-                const at = (p) => (p.k >= 0 ? proj(p.k, p.x, p.y, 30) : [X(p.x), Y(p.y)]);
-                const { pts, wires } = this.lights,
-                    sp = pts.map(at);
-                fc.save();
-                fc.lineCap = fc.lineJoin = 'round';
-                fc.strokeStyle = 'rgba(28,48,34,0.85)';
-                fc.lineWidth = 1.5;
-                fc.beginPath();
-                wires.forEach((wire) => {
-                    const ws = wire.map(at);
-                    ws.forEach(([x, y], i) => {
-                        if (i) fc.lineTo(x, y);
-                        else fc.moveTo(x, y);
-                    });
-                });
-                fc.stroke();
-                pts.forEach((p, i) => {
-                    if (!p.bulb) return;
-                    const [x, y] = sp[i];
-                    const b = Math.min(
-                        1.35,
-                        (mix > 0 ? pat(cur, p) * (1 - mix) + pat(nxt, p) * mix : pat(cur, p)) + 0.7 * ringAt(p.x, p.y),
-                    );
-                    const art = this.bulbArt[p.n % this.bulbArt.length];
-                    fc.save();
-                    fc.translate(x, y);
-                    fc.rotate(
-                        p.a +
-                            Math.sin(t * 1.3 + p.ph) * 0.08 +
-                            ringAt(p.x, p.y) * 0.5 * Math.sin(t * 10 + p.ph) -
-                            tiltV * 0.5,
-                    );
-                    fc.scale(1.15, 1.15);
-                    fc.globalCompositeOperation = 'lighter';
-                    fc.globalAlpha = Math.min(1, 1.15 * b * b);
-                    {
-                        const gs = 1 + 0.8 * Math.max(0, b - 1);
-                        fc.drawImage(art.glow, -20 * gs, -11 * gs, 40 * gs, 40 * gs);
-                    }
-                    fc.globalCompositeOperation = 'source-over';
-                    fc.globalAlpha = 1;
-                    fc.drawImage(art.bulb, -4, 0, 8, 14);
-                    // Dimmed: the glass goes dark, still showing its colour.
-                    if (b < 0.98) {
-                        fc.fillStyle = `rgba(20,26,40,${0.55 * (1 - b)})`;
-                        fc.beginPath();
-                        fc.ellipse(0, 8, 3.3, 5, 0, 0, Math.PI * 2);
-                        fc.fill();
-                    }
-                    fc.restore();
-                });
-                fc.restore();
-            }
+            LOOKS[look].onStar?.(world);
 
             windUp = look === 'stgeorge' ? on('petals') : 0;
             if (look === 'stgeorge') {
@@ -7013,188 +5848,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 });
                 petals = petals.filter((p) => p.x < w + 30 && p.y < h + 30 && p.y > -40);
             }
-            if (look === 'midwinter') {
-                // Frost on the glass, as on a window on a cold morning: thick and soft along the edges of every pane and
-                // heaviest at the five points, with feathery fronds growing in from the edges. Drawn once in the star's own
-                // terms, then laid over the star through its centre piece, like the frosted glass behind it.
-                if (!this.frostTex) {
-                    const FS = 2,
-                        c = document.createElement('canvas');
-                    c.width = SW * FS;
-                    c.height = SH * FS;
-                    const g = c.getContext('2d');
-                    g.scale(FS, FS);
-                    g.lineCap = 'round';
-                    g.lineJoin = 'round';
-                    const paths = PIECES.map(([d]) => new Path2D(d)),
-                        all = new Path2D();
-                    paths.forEach((pp) => all.addPath(pp));
-                    paths.forEach((pp) => {
-                        g.save();
-                        g.clip(pp);
-                        [48, 44, 40, 36, 32, 28, 24, 20, 17, 14, 11, 8, 6, 4]
-                            .map((lw) => [lw, 0.045])
-                            .concat([[2.5, 0.3]])
-                            .forEach(([lw, a]) => {
-                                g.strokeStyle = `rgba(238,246,255,${a})`;
-                                g.lineWidth = lw;
-                                g.stroke(pp);
-                            });
-                        g.restore();
-                    });
-                    g.save();
-                    g.clip(all);
-                    for (let q = 0; q < 5; q++) {
-                        const an = -Math.PI / 2 + (q * 2 * Math.PI) / 5;
-                        let r = 100,
-                            tx = 397,
-                            ty = 378;
-                        for (; r < 500; r += 2) {
-                            const x = 397 + Math.cos(an) * r,
-                                y = 378 + Math.sin(an) * r,
-                                k2 = pieceAt(x, y);
-                            if (k2 !== undefined && k2 >= 0) {
-                                tx = x;
-                                ty = y;
-                            }
-                        }
-                        const rg = g.createRadialGradient(tx, ty, 0, tx, ty, 110);
-                        rg.addColorStop(0, 'rgba(240,248,255,0.55)');
-                        rg.addColorStop(0.45, 'rgba(240,248,255,0.2)');
-                        rg.addColorStop(1, 'rgba(240,248,255,0)');
-                        g.fillStyle = rg;
-                        g.fillRect(tx - 110, ty - 110, 220, 220);
-                    }
-                    const br = (x, y, a, len, d) => {
-                        const x2 = x + Math.sin(a) * len,
-                            y2 = y - Math.cos(a) * len;
-                        g.strokeStyle = `rgba(250,253,255,${0.8 - d * 0.14})`;
-                        g.lineWidth = Math.max(0.35, 1.2 - d * 0.3);
-                        g.beginPath();
-                        g.moveTo(x, y);
-                        g.quadraticCurveTo(
-                            (x + x2) / 2 + Math.cos(a) * len * 0.08,
-                            (y + y2) / 2 + Math.sin(a) * len * 0.08,
-                            x2,
-                            y2,
-                        );
-                        g.stroke();
-                        if (d >= 3 || len < 3) return;
-                        for (let q = 1; q <= 4; q++) {
-                            const f2 = q / 5,
-                                px2 = x + Math.sin(a) * len * f2,
-                                py2 = y - Math.cos(a) * len * f2;
-                            [-1, 1].forEach((sd) =>
-                                br(
-                                    px2,
-                                    py2,
-                                    a + sd * rand(0.6, 1.0),
-                                    len * (0.42 - f2 * 0.26) * rand(0.8, 1.15),
-                                    d + 1,
-                                ),
-                            );
-                        }
-                    };
-                    let made = 0;
-                    for (let i2 = 0; i2 < 20000 && made < 75; i2++) {
-                        const x = rand(10, 784),
-                            y = rand(5, 750),
-                            k2 = pieceAt(x, y);
-                        if (k2 === undefined || k2 < 0) continue;
-                        let ox = 0,
-                            oy = 0;
-                        for (let q = 0; q < 8; q++) {
-                            const an = (q * Math.PI) / 4,
-                                k3 = pieceAt(x + Math.cos(an) * 5, y + Math.sin(an) * 5);
-                            if (k3 !== k2) {
-                                ox += Math.cos(an);
-                                oy += Math.sin(an);
-                            }
-                        }
-                        if (!ox && !oy) continue;
-                        // Pointing in from the edge, a little to one side or the other.
-                        const a = Math.atan2(-ox, oy) + rand(-0.45, 0.45);
-                        g.save();
-                        g.clip(paths[k2]);
-                        br(x, y, a, rand(34, 80), 0);
-                        g.restore();
-                        made++;
-                    }
-                    g.restore();
-                    // Cut into one picture per pane (just its box, clipped to its outline), so each pane carries its own frost
-                    // wherever it goes when the star moves.
-                    const box = PIECES.map(() => [SW, SH, 0, 0]);
-                    for (let y = 0; y < SH; y++)
-                        for (let x = 0; x < SW; x++) {
-                            const k2 = piece[y * SW + x];
-                            if (k2 < 0) continue;
-                            const b = box[k2];
-                            if (x < b[0]) b[0] = x;
-                            if (y < b[1]) b[1] = y;
-                            if (x > b[2]) b[2] = x;
-                            if (y > b[3]) b[3] = y;
-                        }
-                    this.frostTex = box.map(([x0, y0, x1, y1], k2) => {
-                        x0 = Math.max(0, x0 - 2);
-                        y0 = Math.max(0, y0 - 2);
-                        x1 = Math.min(SW, x1 + 3);
-                        y1 = Math.min(SH, y1 + 3);
-                        const pc = document.createElement('canvas');
-                        pc.width = Math.ceil((x1 - x0) * FS);
-                        pc.height = Math.ceil((y1 - y0) * FS);
-                        const pg = pc.getContext('2d');
-                        pg.scale(FS, FS);
-                        pg.translate(-x0, -y0);
-                        pg.clip(paths[k2]);
-                        pg.drawImage(c, 0, 0, SW, SH);
-                        return { c: pc, x0, y0, bw: x1 - x0, bh: y1 - y0 };
-                    });
-                }
-                // Each pane's frost mapped through that pane: it stays on the glass through every move.
-                fc.save();
-                fc.globalAlpha = 0.66 * pres;
-                this.frostTex.forEach((ft, k2) => {
-                    const m = meshes[k2],
-                        [ox, oy] = proj(k2, m.cx, m.cy, 24),
-                        [ax, ay] = proj(k2, m.cx + 100, m.cy, 24),
-                        [bx2, by2] = proj(k2, m.cx, m.cy + 100, 24);
-                    const a1 = (ax - ox) / 100,
-                        b1 = (ay - oy) / 100,
-                        c1 = (bx2 - ox) / 100,
-                        d1 = (by2 - oy) / 100;
-                    fc.setTransform(
-                        dpr * a1,
-                        dpr * b1,
-                        dpr * c1,
-                        dpr * d1,
-                        dpr * (ox - a1 * m.cx - c1 * m.cy),
-                        dpr * (oy - b1 * m.cx - d1 * m.cy),
-                    );
-                    fc.drawImage(ft.c, ft.x0, ft.y0, ft.bw, ft.bh);
-                });
-                fc.restore();
-                // The snow lying on the star goes over the frost, not under it (else the frost's bright edges show through).
-                if (this.capFills?.length) {
-                    fc.save();
-                    fc.globalAlpha = pres;
-                    this.capFills.forEach(([pth, col]) => {
-                        fc.fillStyle = col;
-                        fc.fill(pth);
-                    });
-                    fc.restore();
-                    this.capFills = [];
-                }
-                const haze = fc.createLinearGradient(0, gy - gry * 1.6, 0, gy + gry);
-                // (A low mist in the dusk's colour, not white, so it doesn't lighten the snow.)
-                haze.addColorStop(0, 'rgba(150,146,200,0)');
-                haze.addColorStop(0.6, 'rgba(150,146,200,0.14)');
-                haze.addColorStop(1, 'rgba(150,146,200,0)');
-                fc.save();
-                fc.globalAlpha = pres;
-                fc.fillStyle = haze;
-                fc.fillRect(0, gy - gry * 1.6, w, gry * 2.6);
-                fc.restore();
-            }
             LOOKS[look].front?.(world);
             if (look === 'midsummer') {
                 // Now and then a breeze takes the seeds off the clocks and floats them up and away on the warm air; the clocks
@@ -7304,150 +5957,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             drawBlades(fc, true, t, look === 'autumn' ? gust * 1.2 : 0);
 
             // ---- Particles.
-            if (!this.flakeSp) {
-                const c = document.createElement('canvas'),
-                    R = 32;
-                c.width = c.height = R * 2;
-                const g = c.getContext('2d'),
-                    gr = g.createRadialGradient(R, R, 0, R, R, R);
-                gr.addColorStop(0, 'rgba(255,255,255,1)');
-                gr.addColorStop(0.42, 'rgba(255,255,255,0.95)');
-                gr.addColorStop(0.62, 'rgba(236,242,250,0.6)');
-                gr.addColorStop(0.8, 'rgba(150,170,200,0.16)');
-                gr.addColorStop(1, 'rgba(150,170,200,0)');
-                g.fillStyle = gr;
-                g.fillRect(0, 0, R * 2, R * 2);
-                this.flakeSp = c;
-            }
-            // A scene's flakes setting (see scenes/types.ts): at night the flakes are smaller and dimmer, so the stars show,
-            // and tinted by the light around them; under an aurora they turn pale green. (Tinted copies of the sprite, made
-            // once each.)
-            const FL = LOOKS[look]?.flakes,
-                flNight = FL ? night : 0,
-                tintedFlake = (col) => {
-                    const cache = this.flakeTints || (this.flakeTints = new Map());
-                    let c = cache.get(col);
-                    if (!c) {
-                        c = document.createElement('canvas');
-                        c.width = c.height = this.flakeSp.width;
-                        const g = c.getContext('2d');
-                        g.drawImage(this.flakeSp, 0, 0);
-                        g.globalCompositeOperation = 'multiply';
-                        g.fillStyle = col;
-                        g.fillRect(0, 0, c.width, c.height);
-                        g.globalCompositeOperation = 'destination-in';
-                        g.drawImage(this.flakeSp, 0, 0);
-                        cache.set(col, c);
-                    }
-                    return c;
-                },
-                flA = FL ? 1 - (1 - FL.alpha) * flNight : 1,
-                flS = FL ? 1 - (1 - FL.size) * flNight : 1,
-                flAu = FL ? on('aurora') : 0,
-                flSp = FL ? tintedFlake(FL.tint) : this.flakeSp,
-                flSpAu = flAu > 0.01 ? tintedFlake('#b2ecd0') : null,
-                softFlake = (x, y, r, a = 1) => {
-                    const q = r * flS;
-                    fc.globalAlpha = a * flA * (1 - flAu);
-                    fc.drawImage(flSp, x - q * 1.7, y - q * 1.7, q * 3.4, q * 3.4);
-                    if (flSpAu) {
-                        fc.globalAlpha = a * flA * flAu;
-                        fc.drawImage(flSpAu, x - q * 1.7, y - q * 1.7, q * 3.4, q * 3.4);
-                    }
-                    fc.globalAlpha = 1;
-                };
-            if (snowy) {
-                const calm = look === 'newyear' || look === 'midwinter' ? 45 : 130,
-                    target = calm + 430 * blizzard,
-                    wind = 300 * blizzard;
-                fc.save();
-                fc.lineCap = 'round';
-                // Driven flakes are batched by size (a few steps), all their shadows then all their cores, not two strokes each.
-                const streaks = new Map();
-                flakes.forEach((p) => {
-                    if (p.landed !== undefined) {
-                        // Settled on the ground: it fades into the snow already there.
-                        const a = 1 - (t - p.landed) / (p.far ? 0.7 : 1.4);
-                        if (a <= 0) {
-                            p.dead = true;
-                            return;
-                        }
-                        softFlake(p.x, p.y, p.r * 0.9, a);
-                        return;
-                    }
-                    const vx = p.vx + wind + Math.sin(t * 1.2 + p.ph) * 8,
-                        vy = p.vy * (p.extra ? 1 + blizzard * 0.9 : 1);
-                    p.x += vx * dt;
-                    p.y += vy * dt;
-                    if (p.land === undefined) p.land = rand(-0.85, 0.9);
-                    if (Math.abs(p.x - gx) < grx * 0.9 && p.y >= groundAt(p.x, p.land)) {
-                        p.y = groundAt(p.x, p.land);
-                        p.landed = t;
-                        return;
-                    }
-                    if (Math.abs(p.x - gx) >= grx * 0.9 && p.y >= gy + p.land * gry * 0.3) {
-                        p.landed = t;
-                        p.far = true;
-                        return;
-                    }
-                    if (p.y > h + 10) p.dead = true;
-                    // The blizzard's extra flakes melt away as it dies down, so the calm snow stays even.
-                    if (p.extra && blizzard < 0.15 && Math.random() < dt * 1.5) p.dead = true;
-                    if (p.x > w + 30) p.x -= w + 60;
-                    if (blizzard > 0.25) {
-                        // Driven snow: a soft streak, a faint cool shadow under a white core.
-                        const rk = Math.round(p.r * 4) / 4;
-                        let b = streaks.get(rk);
-                        if (!b) streaks.set(rk, (b = []));
-                        b.push(p.x - vx * 0.035, p.y - vy * 0.035, p.x, p.y);
-                    } else softFlake(p.x, p.y, p.r);
-                });
-                [
-                    ['rgba(150,172,200,0.28)', 1.9],
-                    ['rgba(255,255,255,0.92)', 1.1],
-                ].forEach(([col, k]) => {
-                    fc.strokeStyle = col;
-                    streaks.forEach((b, rk) => {
-                        fc.lineWidth = rk * k;
-                        fc.beginPath();
-                        for (let i = 0; i < b.length; i += 4) {
-                            fc.moveTo(b[i], b[i + 1]);
-                            fc.lineTo(b[i + 2], b[i + 3]);
-                        }
-                        fc.stroke();
-                    });
-                });
-                fc.restore();
-                flakes = flakes.filter((p) => !p.dead);
-                // Calm flakes are always replaced from the top; the blizzard adds its own extras on top of them.
-                let base = flakes.reduce((n, p) => n + (p.extra ? 0 : 1), 0);
-                for (; base < calm; base++) flakes.push(flake(false, false));
-                while (flakes.length < target) flakes.push({ ...flake(false, Math.random() < 0.6), extra: true });
-                if (blizzard > 0) {
-                    fc.fillStyle = `rgba(236,243,250,${0.3 * blizzard})`;
-                    fc.fillRect(0, 0, w, h);
-                }
-            }
-            if (chunks.length) {
-                // Snow shaken off the star: soft clumps that fall, spread and fade away as they go.
-                chunks.forEach((c) => {
-                    if (c.y0 === undefined) {
-                        c.y0 = c.y;
-                        c.fall = rand(110, 190);
-                    }
-                    c.vy += 420 * dt;
-                    c.x += c.vx * dt;
-                    c.y += c.vy * dt;
-                    const f = clamp01((c.y - c.y0) / c.fall),
-                        a = 1 - f * f;
-                    if (a <= 0.02) {
-                        c.dead = true;
-                        return;
-                    }
-                    softFlake(c.x, c.y, c.r * (1 + 0.5 * f), a);
-                });
-                chunks = chunks.filter((c) => !c.dead && c.y < h + 10);
-            }
             if (look === 'autumn') {
                 // Leaves fall and catch on the ledges; a gust tears them off and blows more through.
                 const target = 12 + 26 * gust,

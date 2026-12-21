@@ -1,7 +1,9 @@
-// New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. (Its snow,
-// snowman and tree are still the engine's, shared with the other snowy scenes.)
+// New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. The snowman
+// has a party hat on.
 import { clamp01, easeOut, rand } from '../../util.ts';
 import { drawFireworks, fireworksOf, resetFireworks } from './shared/fireworks.ts';
+import { fallSnow, lieSnow, startSnow } from './shared/snow.ts';
+import { standDrift, standSnowman, standTree } from './shared/snowprops.ts';
 import type { Scene } from './types.ts';
 import type { World } from './world.ts';
 
@@ -82,6 +84,7 @@ export const newyear: Scene = {
     shows: (d) => (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1),
 
     reset(world) {
+        startSnow(world, { calm: 45, start: 130, lying: 0.3 });
         own(world).glyphs = [];
         resetFireworks(world);
     },
@@ -141,7 +144,16 @@ export const newyear: Scene = {
         drawFireworks(world, COLOURS, () => rand(0.45, 0.9));
     },
 
+    props(_, stand) {
+        standDrift(stand);
+        standTree(stand);
+        standSnowman(stand, true);
+    },
+
+    onStar: lieSnow,
+
     particles(world) {
+        fallSnow(world);
         const { fc, ev, t, dt } = world,
             st = own(world);
         if (!st.glyphs.length) return;
