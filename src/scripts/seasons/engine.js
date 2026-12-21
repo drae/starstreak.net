@@ -254,6 +254,7 @@ export class Seasons {
                 return gry;
             },
             proj: (k, sx, sy, lz) => proj(k, sx, sy, lz),
+            groundAt: (x, depth) => groundAt(x, depth),
             get quality() {
                 return Q;
             },
@@ -3481,199 +3482,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
 
         Object.values(LOOKS).forEach((sc) => sc.init?.(world));
 
-        // ---- Fireworks: rockets with spark trails, then peony, willow, ring or crackle bursts. Drawn additively on the night sky.
-        let rockets = [],
-            sparks = [],
-            flashes = [],
-            glyphs = [];
-        const burst = (x, y, type, col) => {
-            flashes.push({ x, y, age: 0 });
-            const n = { peony: 160, willow: 110, ring: 90, crackle: 130 }[type];
-            const tilt = rand(0, Math.PI),
-                squash = rand(0.35, 0.7);
-            for (let i = 0; i < n; i++) {
-                let vx, vy;
-                if (type === 'ring') {
-                    const a = (i / n) * Math.PI * 2,
-                        sp = 210;
-                    const rx = Math.cos(a) * sp,
-                        ry = Math.sin(a) * sp * squash;
-                    vx = rx * Math.cos(tilt) - ry * Math.sin(tilt);
-                    vy = rx * Math.sin(tilt) + ry * Math.cos(tilt);
-                } else {
-                    const a = rand(0, Math.PI * 2),
-                        sp = (type === 'willow' ? 150 : 235) * (0.35 + 0.65 * Math.cbrt(Math.random()));
-                    vx = Math.cos(a) * sp;
-                    vy = Math.sin(a) * sp;
-                }
-                sparks.push({
-                    x,
-                    y,
-                    vx,
-                    vy,
-                    age: 0,
-                    ph: rand(0, 6.3),
-                    life: type === 'willow' ? rand(2.4, 3.2) : rand(1.3, 2.0),
-                    drag: type === 'willow' ? 2.0 : 1.5,
-                    grav: type === 'willow' ? 38 : 65,
-                    col: type === 'willow' ? '255,196,92' : col,
-                    size: type === 'willow' ? 1.6 : 2.1,
-                    crackle: type === 'crackle',
-                    trail: type === 'willow' ? 0.09 : 0.045,
-                });
-            }
-        };
-        const launch = (palette, x1, y1) => {
-            rockets.push({
-                x0: x1 + rand(-50, 50),
-                x1,
-                y1,
-                age: 0,
-                dur: rand(0.8, 1.15),
-                type: pick(['peony', 'peony', 'willow', 'ring', 'crackle']),
-                col: pick(palette),
-            });
-        };
-        const stepFireworks = (g, dt) => {
-            g.save();
-            g.globalCompositeOperation = 'lighter';
-            g.lineCap = 'round';
-            // Nothing shows in front of the land: rockets rise from behind its far edge, and sparks that fall
-            // that low drop out of sight behind it.
-            g.beginPath();
-            g.rect(0, 0, w, h);
-            g.ellipse(gx, gy, grx * 0.97, gry * 0.92, 0, 0, Math.PI * 2);
-            g.clip('evenodd');
-            rockets.forEach((r) => {
-                r.age += dt;
-                if (r.age < 0) return;
-                if (r.y0 === undefined) {
-                    r.x0 = Math.max(gx - grx * 0.85, Math.min(gx + grx * 0.85, r.x0));
-                    r.y0 = groundAt(r.x0, -0.85);
-                }
-                const f = clamp01(r.age / r.dur),
-                    x = r.x0 + (r.x1 - r.x0) * f,
-                    y = r.y0 + (r.y1 - r.y0) * easeOut(f);
-                sparks.push({
-                    x,
-                    y,
-                    vx: rand(-15, 15),
-                    vy: rand(20, 50),
-                    age: 0,
-                    life: rand(0.3, 0.6),
-                    drag: 2,
-                    grav: 30,
-                    col: '255,190,120',
-                    size: 1.4,
-                    trail: 0.02,
-                    ph: 0,
-                });
-                g.fillStyle = 'rgba(255,230,190,0.9)';
-                g.beginPath();
-                g.arc(x, y, 1.8, 0, Math.PI * 2);
-                g.fill();
-                if (f >= 1) {
-                    r.done = true;
-                    if (r.then) r.then(x, y);
-                    else burst(x, y, r.type, r.col);
-                }
-            });
-            rockets = rockets.filter((r) => !r.done);
-            flashes.forEach((fl) => {
-                fl.age += dt;
-                const a = 1 - fl.age / 0.3;
-                if (a <= 0) return;
-                const gr = g.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, 70);
-                gr.addColorStop(0, `rgba(255,250,235,${0.45 * a * a})`);
-                gr.addColorStop(1, 'rgba(255,240,200,0)');
-                g.fillStyle = gr;
-                g.fillRect(fl.x - 70, fl.y - 70, 140, 140);
-            });
-            flashes = flashes.filter((fl) => fl.age < 0.3);
-            // Sparks are drawn in batches, one path per colour, size and step of brightness, not one stroke each.
-            const born = [],
-                batch = new Map();
-            sparks.forEach((p) => {
-                p.age += dt;
-                const k = Math.exp(-p.drag * dt);
-                p.vx *= k;
-                p.vy = p.vy * k + p.grav * dt;
-                p.x += p.vx * dt;
-                p.y += p.vy * dt;
-                let a = Math.pow(clamp01(1 - p.age / p.life), 1.2);
-                if (p.age > p.life * 0.55) a *= 0.55 + 0.45 * Math.sin(p.age * 38 + p.ph);
-                if (p.crackle && !p.popped && p.age > p.life * 0.7) {
-                    p.popped = true;
-                    for (let i = 0; i < 2; i++)
-                        born.push({
-                            x: p.x,
-                            y: p.y,
-                            vx: rand(-40, 40),
-                            vy: rand(-40, 40),
-                            age: 0,
-                            life: 0.18,
-                            drag: 3,
-                            grav: 0,
-                            col: '255,255,255',
-                            size: 2.4,
-                            trail: 0.01,
-                            ph: 0,
-                        });
-                    p.age = p.life;
-                }
-                const q = Math.round(a * 10);
-                if (q <= 0) return;
-                const key = p.col + '|' + p.size + '|' + q;
-                let b = batch.get(key);
-                if (!b) batch.set(key, (b = []));
-                b.push(p.x - p.vx * p.trail, p.y - p.vy * p.trail, p.x, p.y);
-            });
-            batch.forEach((b, key) => {
-                const [col, size, q] = key.split('|');
-                g.strokeStyle = `rgba(${col},${q / 10})`;
-                g.lineWidth = +size;
-                g.beginPath();
-                for (let i = 0; i < b.length; i += 4) {
-                    g.moveTo(b[i], b[i + 1]);
-                    g.lineTo(b[i + 2], b[i + 3]);
-                }
-                g.stroke();
-            });
-            sparks = sparks.filter((p) => p.age < p.life).concat(born);
-            g.restore();
-        };
-        // Text spelt in sparks: sample the words, then each spark flies from the burst to its place.
-        // One digit of the year, turned to follow the arc, its sparks flying in from where its rocket burst.
-        const spellDigit = (ch, size, cx, cy, rot, bx, by, t) => {
-            const R = Math.ceil(size * 0.9),
-                c = document.createElement('canvas');
-            c.width = c.height = R * 2;
-            const g = c.getContext('2d', { willReadFrequently: true });
-            g.translate(R, R);
-            g.rotate(rot);
-            g.font = `900 ${size}px Lato, Helvetica, sans-serif`;
-            g.textAlign = 'center';
-            g.textBaseline = 'middle';
-            g.fillStyle = '#fff';
-            g.fillText(ch, 0, size * 0.04);
-            const d = g.getImageData(0, 0, R * 2, R * 2).data;
-            for (let y = 0; y < R * 2; y += 4)
-                for (let x = 0; x < R * 2; x += 4) {
-                    if (d[(y * R * 2 + x) * 4 + 3] > 128)
-                        glyphs.push({
-                            tx: cx - R + x + rand(-0.8, 0.8),
-                            ty: cy - R + y + rand(-0.8, 0.8),
-                            bx,
-                            by,
-                            born: t + rand(0, 0.15),
-                            ph: rand(0, 6.3),
-                            arc: rand(-30, 30),
-                            fall: 0,
-                            vy: 0,
-                        });
-                }
-        };
-
         // ---- The ground: an oval patch under the star that fades out at its edges, different for each look.
         const gx = X(397),
             gy = Y(866),
@@ -3927,185 +3735,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             g.beginPath();
             g.arc(0, 0, rx, 0, Math.PI * 2);
             g.fill();
-            g.restore();
-        };
-        // The bonfire: logs in a cone ringed with stones, flames that lick and flicker, smoke behind the star.
-        let smoke = [];
-        const fireX = X(15),
-            fireY = groundAt(X(15), 0.2);
-        let flames = [];
-        // Sticks leaning in to a point, some crossing past it, rebuilt once.
-        const STICKS = Array.from({ length: 26 }, (_, i) => {
-            const a = (i / 26) * Math.PI * 2 + rand(-0.12, 0.12),
-                r = rand(40, 52);
-            return {
-                bx: Math.cos(a) * r,
-                by: Math.sin(a) * r * 0.26 + 3,
-                tx: rand(-8, 8) - Math.cos(a) * rand(-4, 10),
-                ty: -rand(100, 130),
-                w: rand(1.2, 2.4),
-                front: Math.sin(a) > 0,
-            };
-        });
-        const drawSticks = (g, front, glow) => {
-            g.lineCap = 'round';
-            STICKS.forEach((k) => {
-                if (k.front !== front) return;
-                g.strokeStyle = front ? 'rgba(40,18,6,0.8)' : '#1b0f07';
-                g.lineWidth = k.w;
-                g.beginPath();
-                g.moveTo(fireX + k.bx, fireY + k.by);
-                g.lineTo(fireX + k.tx, fireY + k.ty);
-                g.stroke();
-                // The side facing the fire glows.
-                g.strokeStyle = `rgba(255,${(150 + 60 * glow) | 0},70,${0.35 + 0.3 * glow})`;
-                g.lineWidth = Math.max(0.7, k.w * 0.4);
-                const f = 0.55;
-                g.beginPath();
-                g.moveTo(fireX + k.bx * 0.96, fireY + k.by);
-                g.lineTo(fireX + k.bx + (k.tx - k.bx) * f, fireY + k.by + (k.ty - k.by) * f);
-                g.stroke();
-            });
-        };
-        const drawFire = (g, t, dt) => {
-            const glow = 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 5.3);
-            // Light pooled on the ground round it.
-            g.save();
-            g.translate(fireX, fireY);
-            g.scale(1, 0.3);
-            const pg = g.createRadialGradient(0, 0, 4, 0, 0, 120);
-            pg.addColorStop(0, `rgba(255,150,60,${0.55 * glow})`);
-            pg.addColorStop(1, 'rgba(255,120,40,0)');
-            g.fillStyle = pg;
-            g.beginPath();
-            g.arc(0, 0, 120, 0, Math.PI * 2);
-            g.fill();
-            g.restore();
-            drawSticks(g, false, glow);
-            drawSticks(g, true, glow);
-            g.save();
-            g.globalCompositeOperation = 'lighter';
-            // The body of the fire: tongues that lick up through the sticks.
-            for (let i = 0; i < 11; i++) {
-                const off = i / 10 - 0.5,
-                    nz = 0.5 + 0.5 * Math.sin(t * 6.3 + i * 1.9) * Math.sin(t * 3.7 + i * 0.7);
-                const H = (55 + 110 * (1 - Math.abs(off) * 1.7)) * (0.65 + 0.4 * nz),
-                    wd = 10 + 8 * (1 - Math.abs(off) * 1.5),
-                    bx = fireX + off * 74,
-                    base = fireY;
-                const sw = Math.sin(t * 4.2 + i * 2.1) * 8 + Math.sin(t * 9.5 + i) * 3;
-                const fg = g.createLinearGradient(0, base, 0, base - H);
-                fg.addColorStop(0, 'rgba(255,250,215,0.85)');
-                fg.addColorStop(0.3, 'rgba(255,196,80,0.6)');
-                fg.addColorStop(0.7, 'rgba(240,110,25,0.32)');
-                fg.addColorStop(1, 'rgba(180,50,10,0)');
-                g.fillStyle = fg;
-                g.beginPath();
-                g.moveTo(bx - wd, base);
-                g.bezierCurveTo(
-                    bx - wd * 1.1,
-                    base - H * 0.35,
-                    bx + sw * 0.4 - wd * 0.4,
-                    base - H * 0.7,
-                    bx + sw,
-                    base - H,
-                );
-                g.bezierCurveTo(
-                    bx + sw * 0.4 + wd * 0.4,
-                    base - H * 0.7,
-                    bx + wd * 1.1,
-                    base - H * 0.35,
-                    bx + wd,
-                    base,
-                );
-                g.closePath();
-                g.fill();
-            }
-            // Loose flames that break off the top and burn out as they rise.
-            for (let i = 0; i < 70 * dt; i++)
-                flames.push({
-                    x: fireX + rand(-24, 24),
-                    y: fireY - rand(30, 110),
-                    vx: rand(-12, 12),
-                    vy: -rand(70, 130),
-                    r: rand(7, 13),
-                    age: 0,
-                    life: rand(0.45, 0.9),
-                });
-            flames.forEach((f) => {
-                f.age += dt;
-                f.x += (f.vx + Math.sin(t * 6 + f.r) * 15) * dt;
-                f.y += f.vy * dt;
-                const k = f.age / f.life,
-                    r = f.r * (1 - 0.6 * k);
-                const fg = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
-                fg.addColorStop(0, `rgba(255,${(200 - 120 * k) | 0},${(90 - 70 * k) | 0},${0.5 * (1 - k)})`);
-                fg.addColorStop(1, 'rgba(220,70,20,0)');
-                g.fillStyle = fg;
-                g.beginPath();
-                g.ellipse(f.x, f.y, r * 0.7, r * 1.3, 0, 0, Math.PI * 2);
-                g.fill();
-            });
-            flames = flames.filter((f) => f.age < f.life);
-            const cg = g.createRadialGradient(fireX, fireY - 30, 2, fireX, fireY - 30, 60);
-            cg.addColorStop(0, `rgba(255,235,170,${0.45 * glow})`);
-            cg.addColorStop(1, 'rgba(255,140,40,0)');
-            g.fillStyle = cg;
-            g.beginPath();
-            g.arc(fireX, fireY - 30, 60, 0, Math.PI * 2);
-            g.fill();
-            g.restore();
-            // Logs lying across the front and a heap of glowing embers, over the foot of the flames.
-            g.save();
-            const heap = g.createLinearGradient(0, fireY - 10, 0, fireY + 8);
-            heap.addColorStop(0, '#5a1e08');
-            heap.addColorStop(1, '#170a04');
-            g.fillStyle = heap;
-            g.beginPath();
-            g.moveTo(fireX - 62, fireY + 6);
-            for (let i = 0; i <= 14; i++) {
-                const x = fireX - 62 + i * (124 / 14);
-                g.lineTo(x, fireY - 3 - Math.sin(i * 1.7) * 3 - (1 - Math.abs(i - 7) / 7) * 7);
-            }
-            g.lineTo(fireX + 62, fireY + 6);
-            g.quadraticCurveTo(fireX, fireY + 13, fireX - 62, fireY + 6);
-            g.fill();
-            [
-                [-58, 6, -4, -10],
-                [56, 8, 6, -6],
-                [-26, 10, 34, 8],
-                [-8, 4, 40, -9],
-            ].forEach(([x1, y1, x2, y2]) => {
-                const lg = g.createLinearGradient(0, fireY + Math.min(y1, y2) - 4, 0, fireY + Math.max(y1, y2) + 4);
-                lg.addColorStop(0, '#6a3214');
-                lg.addColorStop(1, '#1e0f07');
-                g.strokeStyle = lg;
-                g.lineWidth = 7;
-                g.lineCap = 'round';
-                g.beginPath();
-                g.moveTo(fireX + x1, fireY + y1);
-                g.lineTo(fireX + x2, fireY + y2);
-                g.stroke();
-                g.strokeStyle = `rgba(255,140,50,${0.5 + 0.3 * glow})`;
-                g.lineWidth = 1.6;
-                g.beginPath();
-                g.moveTo(fireX + x1, fireY + y1 - 3);
-                g.lineTo(fireX + x2, fireY + y2 - 3);
-                g.stroke();
-            });
-            g.restore();
-            // Embers glowing in the bed.
-            g.save();
-            g.globalCompositeOperation = 'lighter';
-            for (let i = 0; i < 14; i++) {
-                const a = i * 2.4,
-                    r = 6 + (i % 5) * 5,
-                    fl = 0.5 + 0.5 * Math.sin(t * 7 + i * 1.3);
-                g.fillStyle = `rgba(255,${(110 + 60 * fl) | 0},40,${0.5 * fl})`;
-                g.beginPath();
-                g.ellipse(fireX + Math.cos(a) * r, fireY + 2 + Math.sin(a) * r * 0.22, 3.5, 1.6, 0, 0, Math.PI * 2);
-                g.fill();
-            }
             g.restore();
         };
         const groundStems = (lk) => {
@@ -4388,7 +4017,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             beads = [],
             wake = [],
             leaves = [],
-            embers = [],
             trail = [],
             flowers = [],
             nextBloom = 0,
@@ -4428,7 +4056,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
         const ripV = new T.Vector3();
         let acc = 0,
             drift = 0,
-            nextRocket = 0,
             night = 0;
         // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
         // quietAt: when the last thing playing (event, move, rise, shake) stopped; aloneMoved: the star alone has had its move.
@@ -4795,11 +4422,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             beads = [];
             wake = [];
             trail = [];
-            rockets = [];
-            sparks = [];
-            flashes = [];
-            glyphs = [];
-            embers = [];
             flowers = [];
             nextBloom = 0;
             flakes = [];
@@ -4815,8 +4437,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             fireflies = [];
             buildGround(look);
             buildProps(look);
-            smoke = [];
-            flames = [];
             if (look === 'summer') plantStems();
             if (
                 look === 'summer' ||
@@ -4830,7 +4450,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 groundStems(look);
             acc = look === 'newyear' ? 0.3 : 0.35;
             drift = 0;
-            nextRocket = 0.4;
             if (look === 'winter' || look === 'christmas' || look === 'newyear' || look === 'midwinter')
                 for (let i = 0; i < (look === 'midwinter' ? 45 : 130); i++) flakes.push(flake(true));
             if (look === 'autumn') for (let i = 0; i < 12; i++) leaves.push(leaf(true));
@@ -4898,51 +4517,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             const list = LOOKS[look].events.map((e) => e.id),
                 name = list[evCount++ % list.length];
             ev = { name, start: t, dur: EVENTS[name].dur };
-            if (name === 'message') {
-                const d = new Date(),
-                    year = d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
-                // The digits sit on an arc round the star's centre, from over the left arm, over the top point, to over the right arm.
-                // (A flat arch in star pixels: there is little sky above the top point.)
-                const digits = String(year).split(''),
-                    size = Math.round(200 * s);
-                digits.forEach((ch, i) => {
-                    const th = Math.PI * (0.8 - 0.6 * (i / (digits.length - 1))),
-                        dx = X(397 + Math.cos(th) * 460),
-                        dy = Y(262 - Math.sin(th) * 275);
-                    const rot = 0.55 * Math.atan2(275 * Math.cos(th), 460 * Math.sin(th));
-                    const delay = i * 0.5,
-                        dur = rand(0.95, 1.1);
-                    rockets.push({
-                        x0: dx + rand(-25, 25),
-                        x1: dx,
-                        y1: dy,
-                        age: -delay,
-                        dur,
-                        then: (x, y) => {
-                            flashes.push({ x, y, age: 0 });
-                            for (let k = 0; k < 26; k++) {
-                                const a = (k / 26) * Math.PI * 2,
-                                    v = rand(90, 150);
-                                sparks.push({
-                                    x,
-                                    y,
-                                    vx: Math.cos(a) * v,
-                                    vy: Math.sin(a) * v,
-                                    age: 0,
-                                    life: rand(0.5, 0.8),
-                                    drag: 2.4,
-                                    grav: 50,
-                                    col: '255,214,120',
-                                    size: 1.6,
-                                    trail: 0.04,
-                                    ph: rand(0, 6.3),
-                                });
-                            }
-                            spellDigit(ch, size, dx, dy, rot, x, y, t + delay + dur);
-                        },
-                    });
-                });
-            }
+            LOOKS[look].onEvent?.(world);
             if (name === 'butterfly') {
                 const n = Math.random() < 0.6 ? 2 : 1,
                     cols = [...FLY].sort(() => Math.random() - 0.5);
@@ -5884,15 +5459,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                     bc.restore();
                 });
             }
-            if (look === 'bonfire') {
-                const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3);
-                const gr = bc.createRadialGradient(fireX, fireY - 20, 10, fireX, fireY - 20, w * 0.62);
-                gr.addColorStop(0, `rgba(255,140,40,${0.75 * fl})`);
-                gr.addColorStop(0.5, `rgba(220,80,20,${0.3 * fl})`);
-                gr.addColorStop(1, 'rgba(200,60,20,0)');
-                bc.fillStyle = gr;
-                bc.fillRect(0, 0, w, h);
-            }
             // The ground, and the grass at the back of it.
             drawGround(bc);
             props.forEach((p) => {
@@ -5900,43 +5466,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             });
             LOOKS[look].afterGround?.(world);
             drawBlades(bc, false, t, look === 'autumn' ? gust * 1.2 : 0);
-            if (look === 'bonfire') {
-                // A faint smoke going up behind the star.
-                if (Math.random() < dt * 5)
-                    smoke.push({
-                        x: fireX + rand(-8, 8),
-                        y: fireY - 120,
-                        r: rand(8, 12),
-                        age: 0,
-                        life: rand(5, 8),
-                        vx: rand(4, 12),
-                    });
-                bc.save();
-                smoke.forEach((p) => {
-                    p.age += dt;
-                    p.x += (p.vx + Math.sin(t * 0.7 + p.r) * 6) * dt;
-                    p.y -= 26 * dt;
-                    p.r += 7 * dt;
-                    const a = 0.16 * Math.sin(Math.PI * clamp01(p.age / p.life));
-                    const rg = bc.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-                    rg.addColorStop(0, `rgba(150,140,140,${a})`);
-                    rg.addColorStop(1, 'rgba(150,140,140,0)');
-                    bc.fillStyle = rg;
-                    bc.beginPath();
-                    bc.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-                    bc.fill();
-                });
-                bc.restore();
-                smoke = smoke.filter((p) => p.age < p.life);
-            }
-            if (LOOKS[look].fireworks) {
-                if (t >= nextRocket) {
-                    launch(LOOKS[look].fireworks, rand(w * 0.08, w * 0.92), rand(H0 * 0.08, H0 * 0.45));
-                    const fin = on('finale') > 0.2;
-                    nextRocket = t + (fin ? rand(0.08, 0.16) : look === 'bonfire' ? rand(0.3, 0.7) : rand(0.45, 0.9));
-                }
-                stepFireworks(bc, dt);
-            }
             if (ev && ev.name === 'sleigh') {
                 // An arc across the sky that dips behind the top point and the hat.
                 const f = (t - ev.start) / ev.dur,
@@ -6954,7 +6483,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 });
             }
 
-            if (look === 'bonfire') drawFire(fc, t, dt);
             if (look === 'autumn') stems.forEach((st) => drawStem(st, t));
             LOOKS[look].ground?.(world);
             if (look === 'stpatrick') {
@@ -7990,86 +7518,6 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 leaves = leaves.filter((p) => !p.dead);
             }
             LOOKS[look].particles?.(world);
-            if (look === 'bonfire') {
-                for (let i = 0; i < 70 * dt && embers.length < 170; i++)
-                    embers.push({
-                        x: fireX + rand(-20, 20),
-                        y: fireY - rand(40, 120),
-                        vx: rand(-25, 25),
-                        vy: -rand(80, 210),
-                        age: 0,
-                        life: rand(1.2, 3.2),
-                        r: rand(0.6, 1.5),
-                        ph: rand(0, 6.3),
-                    });
-                fc.save();
-                fc.globalCompositeOperation = 'lighter';
-                fc.lineCap = 'round';
-                embers.forEach((p) => {
-                    p.age += dt;
-                    p.vy *= 1 - 0.35 * dt;
-                    const vx = p.vx + Math.sin(t * 2 + p.ph) * 18;
-                    p.x += vx * dt;
-                    p.y += p.vy * dt;
-                    const a = clamp01(1 - p.age / p.life) * (0.55 + 0.45 * Math.sin(t * 13 + p.ph * 5));
-                    fc.strokeStyle = `rgba(255,${(170 + 60 * Math.sin(p.ph)) | 0},70,${a})`;
-                    fc.lineWidth = p.r;
-                    fc.beginPath();
-                    fc.moveTo(p.x, p.y);
-                    fc.lineTo(p.x - vx * 0.03, p.y - p.vy * 0.03);
-                    fc.stroke();
-                });
-                fc.restore();
-                embers = embers.filter((p) => p.age < p.life);
-            }
-            if (glyphs.length) {
-                // The message: sparks fly into place, hold and twinkle, then drop away.
-                const fallAt = ev && ev.name === 'message' ? ev.start + ev.dur - 1.6 : t;
-                fc.save();
-                fc.globalCompositeOperation = 'lighter';
-                // Batched like the sparks: one glow path and one core path per step of brightness.
-                const gb = [];
-                glyphs.forEach((g) => {
-                    const age = t - g.born;
-                    if (age < 0) return;
-                    const f = easeOut(age / 1.0);
-                    const x = g.bx + (g.tx - g.bx) * f;
-                    let y = g.by + (g.ty - g.by) * f + Math.sin(Math.PI * clamp01(age / 1.0)) * g.arc;
-                    let a = 0.75 + 0.25 * Math.sin(t * 22 + g.ph);
-                    if (t > fallAt) {
-                        if (g.fallFrom === undefined) g.fallFrom = t;
-                        g.vy += 140 * dt;
-                        g.fall += g.vy * dt;
-                        y += g.fall;
-                        a *= clamp01(1 - (t - g.fallFrom) / 1.5);
-                    }
-                    if (a <= 0) {
-                        g.dead = true;
-                        return;
-                    }
-                    const q = Math.round(a * 10);
-                    if (q > 0) (gb[q] || (gb[q] = [])).push(x, y);
-                });
-                gb.forEach((b, q) => {
-                    if (!b) return;
-                    fc.fillStyle = `rgba(255,190,80,${0.05 * q})`; // (one fill no longer stacks where neighbours overlap)
-                    fc.beginPath();
-                    for (let i = 0; i < b.length; i += 2) {
-                        fc.moveTo(b[i] + 4.2, b[i + 1]);
-                        fc.arc(b[i], b[i + 1], 4.2, 0, Math.PI * 2);
-                    }
-                    fc.fill();
-                    fc.fillStyle = `rgba(255,244,200,${q / 10})`;
-                    fc.beginPath();
-                    for (let i = 0; i < b.length; i += 2) {
-                        fc.moveTo(b[i] + 1.6, b[i + 1]);
-                        fc.arc(b[i], b[i + 1], 1.6, 0, Math.PI * 2);
-                    }
-                    fc.fill();
-                });
-                fc.restore();
-                glyphs = glyphs.filter((g) => !g.dead);
-            }
 
             if (!this.ready) {
                 this.ready = true;

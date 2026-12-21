@@ -41,6 +41,8 @@ export interface World {
     gy: number;
     grx: number;
     gry: number;
+    /** The height on the page of the ground at x, from its far edge (depth -1) to its near one (1). */
+    groundAt: (x: number, depth: number) => number;
     /** A point on a piece of the star (k, in star pixels, lz above the paint), wherever that piece is now, in CSS pixels. */
     proj: (k: number, sx: number, sy: number, lz?: number) => [number, number];
     /** The quality the engine is drawing at now: 0 (lowest) to 2. */

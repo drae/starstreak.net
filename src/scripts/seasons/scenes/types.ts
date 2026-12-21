@@ -28,8 +28,6 @@ export interface Scene {
     shows: (d: Date) => boolean;
     /** The flowers that open on the star. */
     blooms?: readonly Bloom[];
-    /** Firework colours, as 'r,g,b'. */
-    fireworks?: readonly string[];
     /** The night sky's gradient, top to bottom: [stop, colour]. */
     nightSky?: readonly (readonly [number, string])[];
     /** A colour multiplied into the star's glass at night (darker and cooler), so it sits in a dark sky. */
@@ -51,13 +49,18 @@ export interface Scene {
     glowAtNight?: number;
 
     // Hooks, each called at its place in the engine's frame (so what is drawn keeps its order):
-    /** Once, as the engine starts (before any event or trail exists: don't touch world.ev or world.trail here). */
+    /**
+     * Once, as the engine starts (before any event, trail or ground exists: don't touch world.ev, world.trail,
+     * world.gx and the rest of the ground, or world.groundAt here).
+     */
     init?(world: World): void;
     /** Each time the scene begins. */
     reset?(world: World): void;
+    /** As one of its events starts (world.ev; go by its start, as world.t may still be the last frame's). */
+    onEvent?(world: World): void;
     /** Behind the star, over the sky. */
     sky?(world: World): void;
-    /** Behind the star: things flying past for its events. */
+    /** Behind the star, over the ground: things in the air, or flying past for its events. */
     behindEvents?(world: World): void;
     /** Behind the star, just after the ground is drawn: light on the ground. */
     afterGround?(world: World): void;
