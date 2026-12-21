@@ -1,6 +1,6 @@
 // Midwinter: dusk on the shortest day, the sun setting low on the left, the first stars, now and then an aurora or a few
 // shooting stars. The star has frost on its glass and snow on its edges.
-import { auroraReady, drawAurora, prepareAurora } from '../elements/aurora.ts';
+import { auroraReady, drawAurora, endAurora, prepareAurora } from '../elements/aurora.ts';
 import { drawFrost } from '../elements/frost.ts';
 import { SNOW } from '../elements/ground.ts';
 import { figuresAt, skyAt } from '../elements/sky.ts';
@@ -242,7 +242,7 @@ export const midwinter: Scene = {
                 bc.drawImage(cv, 0, 0, w, hz);
                 bc.restore();
             }
-        }
+        } else endAurora();
 
         if (ev && ev.name === 'shooting') {
             // Shooting stars: a few, one after another, streaking down and to the left across the high sky.

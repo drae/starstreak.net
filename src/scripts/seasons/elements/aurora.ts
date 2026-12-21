@@ -11,10 +11,10 @@ const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS = `precision highp float;
 // SP: how far each curtain's band spreads over the step between layers (so the layers never show as lines).
 #define SP .6
-uniform vec2 R;uniform float T,B,S,H,N,NC,FA,RED;uniform vec3 C0,C1,C2,CT;
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),f.x),f.y);}
+uniform vec2 R;uniform float T,B,S,H,N,NC,FA,RED;uniform vec3 C0,C1,C2,CT;uniform sampler2D NT;
+// Noise, off a table drawn once (TABLE, below): at each whole point, its random number and its three neighbours'.
+float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec4 c=texture2D(NT,(i+.5)/256.);
+  c.xy=mix(c.xz,c.yw,f.x);return mix(c.x,c.y,f.y);}
 // Three octaves of noise, each fading to its mean where it is finer than bl (how far a sample moves from one layer to the
 // next): sampled once a layer, finer detail would show as lines.
 float fbmL(vec2 p,float bl){float s=0.,a=.5,fr=1.;for(int i=0;i<3;i++){s+=a*mix(.5,vn(p),clamp(1.3-1.6*fr*bl,0.,1.));p=p*2.03+17.1;a*=.5;fr*=2.03;}return s;}
@@ -30,6 +30,8 @@ float F(vec2 q,float z0,float sd,float t){
 // band spreads over the distance that step moves across it (keeping its total), and the rays blur by how far it moves along.
 float curtain(vec2 q,float z0,float sd,float t,vec2 dq){
   float f0=F(q,z0,sd,t);
+  // Too far from the line for any band to reach, however F slopes here (never over 4.6): nothing.
+  if(f0*f0>12.*21.2*(.23+SP*dot(dq,dq)))return 0.;
   vec2 g=vec2(F(q+vec2(.06,0.),z0,sd,t)-f0,F(q+vec2(0.,.06),z0,sd,t)-f0)/.06;
   float gl=max(length(g),.2);
   float d=f0/gl;
@@ -68,7 +70,7 @@ void main(){
       m+=curtain(q,10.+k*3.8,k*5.3,T*(1.-k*.08),dq)*(1.-k*.13);
     }
     // A lower one to the right, purple.
-    float pp=curtain(q,8.5,11.7,T*1.1,dq)*smoothstep(-1.,3.,q.x)*smoothstep(0.,.03,f)*exp(-f*3.5);
+    float pp=q.x>-1.?curtain(q,8.5,11.7,T*1.1,dq)*smoothstep(-1.,3.,q.x)*smoothstep(0.,.03,f)*exp(-f*3.5):0.;
     vec3 k=mix(C1,C0,smoothstep(.0,.07,f));
     k=mix(C0,k,smoothstep(.5,1.6,m*pr));
     k=mix(k,CT,.8*smoothstep(.4,1.,f));
@@ -82,20 +84,57 @@ void main(){
   gl_FragColor=vec4(acc,min(1.,max(max(acc.r,acc.g),acc.b)));
 }`;
 
+// The table the noise is read from: 256 by 256 whole points (it repeats beyond), each with its random number and those of
+// the points right, above, and above right of it, so one read gives all four corners of a cell. Working the numbers out
+// for every sample was most of the aurora's cost.
+const TABLE = `precision highp float;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){vec2 i=floor(gl_FragCoord.xy);i-=256.*step(128.,i);
+  gl_FragColor=vec4(h21(i),h21(i+vec2(1.,0.)),h21(i+vec2(0.,1.)),h21(i+1.));}`;
+
+// What shows: between the last two pictures of the aurora, K of the way from A to Z.
+const BLEND = `precision highp float;
+uniform sampler2D A,Z;uniform vec2 R;uniform float K;
+void main(){vec2 u=gl_FragCoord.xy/R;gl_FragColor=mix(texture2D(A,u),texture2D(Z,u),K);}`;
+
 // The mockup's settings, as the user chose them (Height 1.15, Folds 2.1, Red tops 0.2, four curtains and the purple one).
 const SET = { H: 1.15, FA: 2.1, RED: 0.2, NC: 4 };
 const COL = { C0: '#3dff8c', C1: '#ff4fb0', C2: '#c45cff', CT: '#7f62ff' };
 // By quality (0 lowest): layers, and the canvas's share of the page's size.
 const LAYERS = [24, 36, 48],
-    RES = [0.32, 0.45, 0.6];
+    RES = [0.32, 0.45, 0.6],
+    // It moves slowly, so each picture of it is drawn an upright slice a frame, over this many frames (a tenth of a second or
+    // so), while the one before fades into the last: the same to the eye, for a fraction of the work, evenly spread.
+    SLICES = [4, 4, 6];
 
 const rgb = (h: string): [number, number, number] =>
     [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as never;
 
-type Gpu = { cv: HTMLCanvasElement; gl: WebGLRenderingContext; U: Record<string, WebGLUniformLocation | null> };
+type Uniforms = Record<string, WebGLUniformLocation | null>;
+type Picture = { tex: WebGLTexture; fb: WebGLFramebuffer };
+interface Gpu {
+    cv: HTMLCanvasElement;
+    gl: WebGLRenderingContext;
+    pg: WebGLProgram;
+    U: Uniforms;
+    blend: WebGLProgram;
+    BU: Uniforms;
+    /** The last two pictures, and the one being drawn; how many slices of it are done, and its time and brightness. */
+    pics: [Picture, Picture, Picture];
+    done: number;
+    t: number;
+    b: number;
+}
 // The shader compiles in the background from when the scene starts (see prepareAurora), so the first aurora doesn't stall
 // the page while the driver compiles it: pending until the program is ready, then gpu.
-let pending: { cv: HTMLCanvasElement; gl: WebGLRenderingContext; pg: WebGLProgram; done: number | null } | null = null;
+let pending: {
+    cv: HTMLCanvasElement;
+    gl: WebGLRenderingContext;
+    pg: WebGLProgram;
+    table: WebGLProgram;
+    blend: WebGLProgram;
+    done: number | null;
+} | null = null;
 let gpu: Gpu | null = null;
 let failed = false;
 
@@ -115,18 +154,29 @@ export function prepareAurora() {
     }
     // (With this extension, asking whether it's done doesn't block; without it, the first check waits for the compile.)
     const par = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
-    const pg = gl.createProgram();
-    for (const [type, src] of [
-        [gl.VERTEX_SHADER, VS],
-        [gl.FRAGMENT_SHADER, FS],
-    ] as const) {
-        const o = gl.createShader(type)!;
-        gl.shaderSource(o, src);
-        gl.compileShader(o);
-        gl.attachShader(pg, o);
-    }
-    gl.linkProgram(pg);
-    pending = { cv, gl, pg, done: par ? par.COMPLETION_STATUS_KHR : null };
+    const program = (frag: string) => {
+        const pg = gl.createProgram();
+        for (const [type, src] of [
+            [gl.VERTEX_SHADER, VS],
+            [gl.FRAGMENT_SHADER, frag],
+        ] as const) {
+            const o = gl.createShader(type)!;
+            gl.shaderSource(o, src);
+            gl.compileShader(o);
+            gl.attachShader(pg, o);
+        }
+        gl.bindAttribLocation(pg, 0, 'p');
+        gl.linkProgram(pg);
+        return pg;
+    };
+    pending = {
+        cv,
+        gl,
+        pg: program(FS),
+        table: program(TABLE),
+        blend: program(BLEND),
+        done: par ? par.COMPLETION_STATUS_KHR : null,
+    };
 }
 
 /**
@@ -137,22 +187,42 @@ export function prepareAurora() {
 export function auroraReady() {
     if (gpu) return true;
     if (!pending) return false;
-    const { cv, gl, pg, done } = pending;
-    if (done !== null && !gl.getProgramParameter(pg, done)) return false;
+    const { cv, gl, pg, table, blend, done } = pending;
+    if (done !== null && ![pg, table, blend].every((p) => gl.getProgramParameter(p, done))) return false;
     pending = null;
-    if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) {
+    if (![pg, table, blend].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS))) {
         failed = true;
         return false;
     }
-    gl.useProgram(pg);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const ap = gl.getAttribLocation(pg, 'p');
-    gl.enableVertexAttribArray(ap);
-    gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
-    const U: Record<string, WebGLUniformLocation | null> = {};
-    for (const n of ['R', 'T', 'B', 'S', 'H', 'N', 'NC', 'FA', 'RED', 'C0', 'C1', 'C2', 'CT'])
-        U[n] = gl.getUniformLocation(pg, n);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    // The noise table, drawn into its texture (which stays bound).
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT0,
+        gl.TEXTURE_2D,
+        gl.getParameter(gl.TEXTURE_BINDING_2D),
+        0,
+    );
+    gl.viewport(0, 0, 256, 256);
+    gl.useProgram(table);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.deleteProgram(table);
+    gl.useProgram(pg);
+    const uniforms = (p: WebGLProgram, names: string[]) =>
+        Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) as Uniforms;
+    const U = uniforms(pg, ['R', 'T', 'B', 'S', 'H', 'N', 'NC', 'FA', 'RED', 'C0', 'C1', 'C2', 'CT']),
+        BU = uniforms(blend, ['A', 'Z', 'R', 'K']);
     for (const [n, c] of Object.entries(COL)) gl.uniform3fv(U[n], rgb(c));
     gl.uniform1f(U.H, SET.H);
     gl.uniform1f(U.FA, SET.FA);
@@ -162,33 +232,98 @@ export function auroraReady() {
     gl.viewport(0, 0, 1, 1);
     gl.uniform1f(U.N, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gpu = { cv, gl, U };
+    // (The noise table is on texture unit 0, the two pictures shown on 1 and 2.)
+    gl.useProgram(blend);
+    gl.uniform1i(BU.A, 1);
+    gl.uniform1i(BU.Z, 2);
+    gl.uniform2f(BU.R, 1, 1);
+    gl.uniform1f(BU.K, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE1);
+    const picture = (): Picture => {
+        const tex = gl.createTexture(),
+            fb = gl.createFramebuffer();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        for (const [k, v] of [
+            [gl.TEXTURE_MIN_FILTER, gl.NEAREST],
+            [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+            [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+            [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+        ])
+            gl.texParameteri(gl.TEXTURE_2D, k, v);
+        return { tex, fb };
+    };
+    gpu = { cv, gl, pg, U, blend, BU, pics: [picture(), picture(), picture()], done: 0, t: 0, b: 0 };
     return true;
+}
+
+// Blank pictures, the canvas's size, for a new aurora to fade in from.
+const blank = ({ cv, gl, pics }: Gpu) => {
+    gl.activeTexture(gl.TEXTURE1);
+    pics.forEach(({ tex, fb }) => {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cv.width, cv.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    });
+};
+/** The aurora is over: the next starts afresh. */
+export function endAurora() {
+    if (gpu) gpu.cv.width = 1;
 }
 
 /**
  * Draws the aurora for the sky above the horizon hz (CSS px from the top) on a page w by h, at time t (seconds of its own
  * clock) and brightness b, and returns its canvas (to be stretched over 0..w, 0..hz), or null where the GPU can't, or
- * while its shader is still compiling.
+ * while its shader is still compiling. Call it every frame: it shows a moment ago, while it draws what comes next.
  */
 export function drawAurora(w: number, h: number, hz: number, t: number, b: number, quality: number) {
     prepareAurora();
     if (!auroraReady() || !gpu) return null;
-    const { cv, gl, U } = gpu,
+    const { cv, gl, U, BU, pics } = gpu,
         q = Math.max(0, Math.min(2, quality)),
-        r = RES[q];
+        r = RES[q],
+        n = SLICES[q];
     const cw = Math.max(2, Math.round(w * r)),
         ch = Math.max(2, Math.round(hz * r));
     if (cv.width !== cw || cv.height !== ch) {
         cv.width = cw;
         cv.height = ch;
         gl.viewport(0, 0, cw, ch);
+        blank(gpu);
+        gpu.done = 0;
     }
+    if (gpu.done >= n) {
+        pics.push(pics.shift()!);
+        gpu.done = 0;
+    }
+    if (gpu.done === 0) {
+        gpu.t = t;
+        gpu.b = b;
+    }
+    // The next slice of the next picture.
+    const x0 = Math.floor((cw * gpu.done) / n),
+        x1 = Math.floor((cw * ++gpu.done) / n);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pics[2].fb);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(x0, 0, x1 - x0, ch);
+    gl.useProgram(gpu.pg);
     gl.uniform2f(U.R, cw, ch);
     gl.uniform1f(U.S, h * r);
-    gl.uniform1f(U.T, t);
-    gl.uniform1f(U.B, b);
+    gl.uniform1f(U.T, gpu.t);
+    gl.uniform1f(U.B, gpu.b);
     gl.uniform1f(U.N, LAYERS[q]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+    // What shows now.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(gpu.blend);
+    gl.uniform2f(BU.R, cw, ch);
+    gl.uniform1f(BU.K, gpu.done / n);
+    [0, 1].forEach((i) => {
+        gl.activeTexture(i ? gl.TEXTURE2 : gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, pics[i].tex);
+    });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return cv;
 }

@@ -1,25 +1,50 @@
 // Dandelion seeds, off the clocks growing in the grass.
-import { rand } from '../../util.ts';
+import { rand, smooth } from '../../util.ts';
 import type { World } from '../world.ts';
 import { stemsOf } from './stems.ts';
+import type { Stem } from './stems.ts';
 
-// For each engine running it: the seeds in the air.
-const state = new WeakMap<
-    World,
-    { seeds: { x: number; y: number; vx: number; vy: number; ph: number; r: number }[] }
->();
+interface Seeds {
+    seeds: { x: number; y: number; vx: number; vy: number; ph: number; r: number }[];
+    /** The breeze blowing now, and when it reaches each clock (seconds). */
+    ev: World['ev'];
+    reach: Map<Stem, number>;
+}
+// For each engine running it: the seeds in the air, and the breeze that takes them.
+const state = new WeakMap<World, Seeds>();
 /** None in the air: as the scene begins. */
-export const clearSeeds = (world: World) => void state.set(world, { seeds: [] });
+export const clearSeeds = (world: World) => void state.set(world, { seeds: [], ev: null, reach: new Map() });
+
+// When a breeze starting now reaches each clock: one or two go first, together, and the others join in later, one by one,
+// roughly from the left as it blows through.
+const reaches = (clocks: Stem[], start: number) => {
+    const at = clocks.map((st) => ({ st, x: st.at![0] + rand(-90, 90) })).sort((p, q) => p.x - q.x),
+        first = Math.random() < 0.5 ? 1 : 2;
+    let t = start + 1;
+    return new Map(
+        at.map(({ st }, i) => {
+            t += i < first ? rand(0, 0.3) : rand(1.1, 1.9);
+            return [st, t] as const;
+        }),
+    );
+};
 
 export const drawSeeds = (world: World) => {
-    const { fc, w, s, t, dt, on } = world,
+    const { fc, w, s, t, dt, on, ev } = world,
         own = state.get(world)!;
     // Now and then a breeze takes the seeds off the clocks and floats them up and away on the warm air; the clocks
     // fill out again slowly afterwards.
-    const sw = on('seeds');
-    stemsOf(world).forEach((st) => {
-        if (st.kind !== 'clock' || st.left === undefined) return;
-        if (sw > 0.15 && st.tip && st.open > 0.8 && st.left > 0.12 && Math.random() < sw * 10 * dt) {
+    const sw = on('seeds'),
+        clocks = stemsOf(world).filter((st) => st.kind === 'clock');
+    if (ev && ev.name === 'seeds' && ev !== own.ev) {
+        own.ev = ev;
+        own.reach = reaches(clocks, ev.start);
+    }
+    clocks.forEach((st) => {
+        if (st.left === undefined) return;
+        // A few seeds at first, then more.
+        const pull = sw > 0.15 ? smooth((t - (own.reach.get(st) ?? Infinity)) / 1.5) : 0;
+        if (pull > 0 && st.tip && st.left > 0.12 && Math.random() < pull * 12 * dt) {
             st.left -= 1 / 46;
             own.seeds.push({
                 x: st.tip[0] + rand(-6, 6) * s,

@@ -47,7 +47,8 @@ export const midsummer: Scene = {
             addStem(world, {
                 at: [x, y],
                 kind,
-                born: 1 + i * 0.4 + rand(0, 0.3),
+                // (The clocks are out already, full of seeds: only the daisies grow and open.)
+                born: kind === 'clock' ? -10 : 1 + i * 0.4 + rand(0, 0.3),
                 len: rand(70, 140),
                 lean: rand(-0.12, 0.12),
                 bend: rand(-1, 1),
@@ -83,7 +84,8 @@ export const midsummer: Scene = {
         bc.fill();
     },
     onStar(world) {
-        drawStems(world);
+        // (Leaning a little as the breeze that takes the seeds blows through.)
+        drawStems(world, 0.3 * world.on('seeds'));
         drawBlooms(world);
     },
     front(world) {

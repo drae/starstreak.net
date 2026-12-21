@@ -77,6 +77,8 @@ export const startSnow = (
     world: World,
     { calm = 130, start = calm, lying = 0.35 }: { calm?: number; start?: number; lying?: number } = {},
 ) => {
+    // (Made now, while the star is still alone, not as the first blizzard picks up.)
+    streakPic(world.dpr);
     state.set(world, {
         calm,
         flakes: Array.from({ length: start }, () => flake(world, true)),
@@ -227,9 +229,49 @@ const tintedFlake = (col: string) => {
     return c;
 };
 
+// The blizzard's streaks: soft, round-ended, a faint cool shadow under a white core. Drawn once each, for every size
+// (SIZES, a quarter pixel apart) and length (LENGTHS, half a pixel apart), side by side in one picture, then stamped down:
+// hundreds of thick see-through strokes a frame are what weak GPUs choke on, and pieces of one picture go down in one go.
+const SIZES = [1.25, 3.5] as const,
+    LENGTHS = 24,
+    CELL_W = 21,
+    CELL_H = 9;
+const streakPics = new Map<number, HTMLCanvasElement>();
+/** That picture for a screen of dpr device pixels a CSS pixel, at twice its resolution so turned streaks stay crisp. */
+const streakPic = (dpr: number) => {
+    let c = streakPics.get(dpr);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = Math.ceil(LENGTHS * CELL_W * dpr * 2);
+    c.height = Math.ceil(((SIZES[1] - SIZES[0]) * 4 + 1) * CELL_H * dpr * 2);
+    const g = c.getContext('2d')!;
+    g.scale(dpr * 2, dpr * 2);
+    g.lineCap = 'round';
+    for (const [col, k] of [
+        ['rgba(150,172,200,0.28)', 1.9],
+        ['rgba(255,255,255,0.92)', 1.1],
+    ] as const) {
+        g.strokeStyle = col;
+        for (let size: number = SIZES[0], row = 0; size <= SIZES[1]; size += 0.25, row++) {
+            g.lineWidth = size * k;
+            for (let i = 0; i < LENGTHS; i++) {
+                // Its head at the cell's right, its tail trailing left.
+                const x = (i + 1) * CELL_W - CELL_H / 2,
+                    y = (row + 0.5) * CELL_H;
+                g.beginPath();
+                g.moveTo(x - (i + 1) / 2, y);
+                g.lineTo(x, y);
+                g.stroke();
+            }
+        }
+    }
+    streakPics.set(dpr, c);
+    return c;
+};
+
 /** The falling snow, the blizzard's driven snow and haze, and the clumps shaken off the star. */
 export const fallSnow = (world: World) => {
-    const { fc, w, h, t, dt, on, scene, night, gx, gy, grx, gry, groundAt } = world,
+    const { fc, w, h, dpr, t, dt, on, scene, night, gx, gy, grx, gry, groundAt } = world,
         st = own(world),
         blizzard = on('blizzard');
     // The scene's flakes setting (see types.ts): at night the flakes are smaller and dimmer, so the stars show, and
@@ -253,9 +295,8 @@ export const fallSnow = (world: World) => {
     const target = st.calm + 430 * blizzard,
         wind = 300 * blizzard;
     fc.save();
-    fc.lineCap = 'round';
-    // Driven flakes are batched by size (a few steps), all their shadows then all their cores, not two strokes each.
-    const streaks = new Map<number, number[]>();
+    // Driven flakes go down after the calm ones and those settling on the ground: [x, y, how far it streaks in x and y, size].
+    const driven: [x: number, y: number, dx: number, dy: number, r: number][] = [];
     st.flakes.forEach((p) => {
         if (p.landed !== undefined) {
             // Settled on the ground: it fades into the snow already there.
@@ -287,30 +328,24 @@ export const fallSnow = (world: World) => {
         if (p.extra && blizzard < 0.15 && Math.random() < dt * 1.5) p.dead = true;
         if (p.x > w + 30) p.x -= w + 60;
         if (blizzard > 0.25) {
-            // Driven snow: a soft streak, a faint cool shadow under a white core.
-            const rk = Math.round(p.r * 4) / 4;
-            let b = streaks.get(rk);
-            if (!b) streaks.set(rk, (b = []));
-            b.push(p.x - vx * 0.035, p.y - vy * 0.035, p.x, p.y);
+            driven.push([p.x, p.y, vx * 0.035, vy * 0.035, p.r]);
         } else softFlake(p.x, p.y, p.r);
     });
-    (
-        [
-            ['rgba(150,172,200,0.28)', 1.9],
-            ['rgba(255,255,255,0.92)', 1.1],
-        ] as const
-    ).forEach(([col, k]) => {
-        fc.strokeStyle = col;
-        streaks.forEach((b, rk) => {
-            fc.lineWidth = rk * k;
-            fc.beginPath();
-            for (let i = 0; i < b.length; i += 4) {
-                fc.moveTo(b[i], b[i + 1]);
-                fc.lineTo(b[i + 2], b[i + 3]);
-            }
-            fc.stroke();
+    if (driven.length) {
+        const pic = streakPic(dpr),
+            m = fc.getTransform(),
+            sx = CELL_W * dpr * 2,
+            sy = CELL_H * dpr * 2;
+        driven.forEach(([x, y, dx, dy, r]) => {
+            const d = Math.hypot(dx, dy) || 1,
+                cos = dx / d,
+                sin = dy / d,
+                i = Math.max(0, Math.min(LENGTHS - 1, Math.round(d * 2) - 1)),
+                row = Math.round((r - SIZES[0]) * 4);
+            fc.setTransform(m.a * cos, m.d * sin, -m.a * sin, m.d * cos, m.a * x + m.e, m.d * y + m.f);
+            fc.drawImage(pic, i * sx, row * sy, sx, sy, CELL_H / 2 - CELL_W, -CELL_H / 2, CELL_W, CELL_H);
         });
-    });
+    }
     fc.restore();
     st.flakes = st.flakes.filter((p) => !p.dead);
     // Calm flakes are always replaced from the top; the blizzard adds its own extras on top of them.
