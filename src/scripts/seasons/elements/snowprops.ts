@@ -15,9 +15,9 @@ import {
     TorusGeometry,
     Vector3,
 } from 'three';
-import { clamp01, smooth } from '../../../util.ts';
-import { fluff } from '../../geometry.ts';
-import { bake, canvasTex, std } from '../../props.ts';
+import { clamp01, smooth } from '../../util.ts';
+import { fluff } from '../geometry.ts';
+import { bake, canvasTex, std } from '../props.ts';
 import type { Stand } from '../types.ts';
 import type { World } from '../world.ts';
 import { breeze } from './breeze.ts';
@@ -405,7 +405,7 @@ export const standTree = (stand: Stand) => {
         vel = 0;
     stand(tree, 800, {
         depth: 0.12,
-        zk: 4,
+        lift: 4,
         step(world, dt) {
             const { t } = world;
             // The sapling in the blizzard: it bends right over with the wind in gusts and shivers; the bauble swings on its

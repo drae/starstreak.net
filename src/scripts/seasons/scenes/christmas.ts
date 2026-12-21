@@ -2,12 +2,12 @@
 import { BoxGeometry, Group, Mesh, SphereGeometry, TorusGeometry } from 'three';
 import { fluff } from '../geometry.ts';
 import { bake, canvasTex, std } from '../props.ts';
-import { drawLights } from './lights.ts';
-import { blizzard } from './shared/blizzard.ts';
-import { fallSnow, lieSnow, startSnow } from './shared/snow.ts';
-import { standDrift, standTree } from './shared/snowprops.ts';
-import { drawSleigh } from './sleigh.ts';
-import type { Scene } from './types.ts';
+import { drawLights } from '../elements/lights.ts';
+import { blizzard } from '../elements/blizzard.ts';
+import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
+import { standDrift, standTree } from '../elements/snowprops.ts';
+import { drawSleigh } from '../elements/sleigh.ts';
+import type { Scene } from '../types.ts';
 
 type Motif = 'stripes' | 'dots' | 'stars';
 /** A present: its width, height and depth, its paper (colour, pattern, the pattern's colour), and its ribbon's colour. */
@@ -101,7 +101,7 @@ export const christmas: Scene = {
     kind: 'season',
     events: [{ id: 'sleigh', label: 'sleigh', dur: 7.5 }, blizzard],
     when: 'On the site: 1 to 26 December; the presents are gone on Boxing Day',
-    alt: 'The star in the snow wearing a floppy Santa hat, presents on the snowy ground below, and a sleigh flying past behind it',
+    alt: 'The star in the snow with fairy lights wound round its arms, presents and a little tree with one red bauble on the snowy ground below, and a sleigh flying past behind it',
     shows: (d) => d.getMonth() === 11 && d.getDate() <= 26,
 
     reset: (world) => startSnow(world),

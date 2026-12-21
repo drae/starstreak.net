@@ -1,5 +1,5 @@
 // Spring.
-import type { Bloom, Scene } from './types.ts';
+import type { Bloom, Scene } from '../types.ts';
 
 // Spring flowers (as in a British spring), seen face-on as they open on the star: [kind, petals, middle].
 export const SPRING_FLOWERS: readonly Bloom[] = [

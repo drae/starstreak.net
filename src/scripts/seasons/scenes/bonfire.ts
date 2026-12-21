@@ -1,8 +1,8 @@
 // Bonfire Night: a bonfire on the left with smoke and embers going up from it, and fireworks behind the star.
 import { clamp01, rand } from '../../util.ts';
-import { drawFireworks, resetFireworks } from './shared/fireworks.ts';
-import type { Scene } from './types.ts';
-import type { World } from './world.ts';
+import { drawFireworks, resetFireworks } from '../elements/fireworks.ts';
+import type { Scene } from '../types.ts';
+import type { World } from '../world.ts';
 
 interface Stick {
     bx: number;

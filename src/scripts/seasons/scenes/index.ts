@@ -15,7 +15,7 @@ import { standrew } from './standrew.ts';
 import { midwinter } from './midwinter.ts';
 import { halloween } from './halloween.ts';
 import { bonfire } from './bonfire.ts';
-import type { Scene, SceneEvent } from './types.ts';
+import type { Scene, SceneEvent } from '../types.ts';
 
 /** All the scenes; a tour visits them in this order. */
 export const SCENES: Record<string, Scene> = {

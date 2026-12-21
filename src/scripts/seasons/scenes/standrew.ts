@@ -1,5 +1,5 @@
 // St Andrew's Day.
-import type { Bloom, Scene } from './types.ts';
+import type { Bloom, Scene } from '../types.ts';
 
 // Thistles: [kind, tuft, deeper].
 export const THISTLES: readonly Bloom[] = [

@@ -1,11 +1,11 @@
 // New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. The snowman
 // has a party hat on.
 import { clamp01, easeOut, rand } from '../../util.ts';
-import { drawFireworks, fireworksOf, resetFireworks } from './shared/fireworks.ts';
-import { fallSnow, lieSnow, startSnow } from './shared/snow.ts';
-import { standDrift, standSnowman, standTree } from './shared/snowprops.ts';
-import type { Scene } from './types.ts';
-import type { World } from './world.ts';
+import { drawFireworks, fireworksOf, resetFireworks } from '../elements/fireworks.ts';
+import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
+import { standDrift, standSnowman, standTree } from '../elements/snowprops.ts';
+import type { Scene } from '../types.ts';
+import type { World } from '../world.ts';
 
 /** A spark of the message: from its burst (bx, by) to its place (tx, ty), then falling. */
 interface Glyph {

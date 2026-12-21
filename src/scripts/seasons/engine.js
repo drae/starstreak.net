@@ -1,5 +1,6 @@
 // The seasonal star: the relief star in three.js with 2D layers behind and in front, and a scene for the date that
-// fades in and out. The scenes are in ./scenes/ (one file each), the star's pieces in ./star/, settings in config.ts.
+// fades in and out. The scenes are in ./scenes/ (one file each), what they're made of (snow, fireworks, the sleigh…) in
+// ./elements/, the star's pieces in ./star/, settings in config.ts.
 import {
     WebGLRenderer,
     Scene,
@@ -78,8 +79,8 @@ const THREE = {
 import { SPLASH, SPLAT_MAP, SPLAT_DATA, GLASS, GLASS_NIGHT, MOVE_DUR, STAR_RUN, SEQ, RIM } from './config.ts';
 import { PIECES, SW, SH, LOOP, LAYERS, LAYER_GAP, WALL_SLICES, SPLASH_AT, blur, edgeRuns } from './star/pieces.ts';
 import { SCENES as LOOKS, EVENTS, lookFor } from './scenes/index.ts';
-import { breeze } from './scenes/shared/breeze.ts';
-import { snowShade } from './scenes/shared/snow.ts';
+import { breeze } from './elements/breeze.ts';
+import { snowShade } from './elements/snow.ts';
 import { SPRING_FLOWERS } from './scenes/spring.ts';
 import { SHAMROCKS } from './scenes/stpatrick.ts';
 import { ROSES } from './scenes/stgeorge.ts';
@@ -211,7 +212,7 @@ export class Seasons {
             D = HV / (2 * s * Math.tan((FOV * Math.PI) / 360));
         const X = (x) => w / 2 + (x - 397) * s,
             Y = (y) => H0 / 2 + (y - 378) * s + drop;
-        // What each scene's hooks see (see scenes/world.ts): the stage, and the moment, kept up to date each frame.
+        // What each scene's hooks see (see world.ts): the stage, and the moment, kept up to date each frame.
         const world = {
             bc,
             fc,
@@ -1365,7 +1366,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             const lit = 1 - 0.55 * night * (LOOKS[look].nightLight?.dim ?? 1);
             propHemi.intensity = 0.7 * lit;
             propKey.intensity = 1.9 * lit;
-            // A scene's nightLight (see scenes/types.ts): the props take the colours of its light at night, so they sit in
+            // A scene's nightLight (see types.ts): the props take the colours of its light at night, so they sit in
             // the scene rather than staying lit as by day.
             const NL = LOOKS[look]?.nightLight,
                 nl = NL ? night : 0;
@@ -3719,7 +3720,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             }
         };
         const endEvent = (t) => {
-            // After a blizzard the star shudders, its pieces pull apart a little, and the snow falls off (see shared/snow.ts).
+            // After a blizzard the star shudders, its pieces pull apart a little, and the snow falls off (see elements/snow.ts).
             if (EVENTS[ev.name].shakes) shakeAt = t + 0.8;
             if (ev.name === 'shower' && (ev.blooms || 0) < 2) for (let i = 0; i < 2; i++) bloom(t + 0.3 + i * 0.5);
             ev = null;

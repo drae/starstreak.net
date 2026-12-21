@@ -1,6 +1,6 @@
 // Fireworks, for the scenes with rockets in their sky (Bonfire Night, New Year): rockets with spark trails, then peony,
 // willow, ring or crackle bursts, drawn additively on the night sky.
-import { clamp01, easeOut, pick, rand } from '../../../util.ts';
+import { clamp01, easeOut, pick, rand } from '../../util.ts';
 import type { World } from '../world.ts';
 
 type Shell = 'peony' | 'willow' | 'ring' | 'crackle';

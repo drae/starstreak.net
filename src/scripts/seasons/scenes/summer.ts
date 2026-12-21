@@ -1,5 +1,5 @@
 // Summer.
-import type { Scene } from './types.ts';
+import type { Scene } from '../types.ts';
 
 export const summer: Scene = {
     id: 'summer',

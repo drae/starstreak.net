@@ -1,5 +1,5 @@
 // Autumn.
-import type { Scene } from './types.ts';
+import type { Scene } from '../types.ts';
 
 // The falling leaves' colours.
 export const LEAF = ['#c2410c', '#d97706', '#b91c1c', '#ea580c', '#a16207'];

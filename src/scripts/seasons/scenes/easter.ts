@@ -1,5 +1,5 @@
 // Easter.
-import type { Scene } from './types.ts';
+import type { Scene } from '../types.ts';
 import { gregorianEaster } from 'date-easter';
 
 // The painted eggs: [shell, pattern].

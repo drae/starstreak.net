@@ -1,6 +1,6 @@
 // Christmas's fairy lights: a string wrapped round each arm of the star, its bulbs twinkling in patterns.
 import { rand, smooth } from '../../util.ts';
-import type { World } from './world.ts';
+import type { World } from '../world.ts';
 
 type XY = readonly [x: number, y: number];
 /** A point of a string, in star pixels, and the piece it is lifted with. */

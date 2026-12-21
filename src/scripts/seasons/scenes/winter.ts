@@ -1,8 +1,8 @@
 // Winter.
-import type { Scene } from './types.ts';
-import { blizzard } from './shared/blizzard.ts';
-import { fallSnow, lieSnow, startSnow } from './shared/snow.ts';
-import { standDrift, standSnowman } from './shared/snowprops.ts';
+import type { Scene } from '../types.ts';
+import { blizzard } from '../elements/blizzard.ts';
+import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
+import { standDrift, standSnowman } from '../elements/snowprops.ts';
 
 export const winter: Scene = {
     id: 'winter',

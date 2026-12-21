@@ -1,5 +1,5 @@
 // What a scene's hooks are given: the stage (canvases, sizes, where star pixels land) and the moment (time, event).
-import type { EdgeRun } from '../star/pieces.ts';
+import type { EdgeRun } from './star/pieces.ts';
 import type { Scene } from './types.ts';
 
 /** An upward edge of the star, where snow and leaves lie: how level it is (0 to 1), whether it is bare glass rather than

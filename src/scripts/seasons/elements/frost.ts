@@ -1,7 +1,7 @@
 // Midwinter's frost on the star's glass.
 import { rand } from '../../util.ts';
 import { PIECES, SW, SH } from '../star/pieces.ts';
-import type { World } from './world.ts';
+import type { World } from '../world.ts';
 
 // Frost on the glass, as on a window on a cold morning: thick and soft along the edges of every pane and
 // heaviest at the five points, with feathery fronds growing in from the edges. Drawn once in the star's own

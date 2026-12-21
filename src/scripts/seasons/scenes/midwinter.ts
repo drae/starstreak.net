@@ -1,13 +1,13 @@
 // Midwinter: dusk on the shortest day, the sun setting low on the left, the first stars, now and then an aurora or a few
 // shooting stars. The star has frost on its glass and snow on its edges.
 import { rand } from '../../util.ts';
-import { auroraReady, drawAurora, prepareAurora } from './aurora.ts';
-import { drawFrost } from './frost.ts';
-import { figuresAt, skyAt } from './shared/sky.ts';
-import { fallSnow, lieSnow, relaySnow, startSnow } from './shared/snow.ts';
-import { standDrift, standTree } from './shared/snowprops.ts';
-import type { Scene } from './types.ts';
-import type { World } from './world.ts';
+import { auroraReady, drawAurora, prepareAurora } from '../elements/aurora.ts';
+import { drawFrost } from '../elements/frost.ts';
+import { figuresAt, skyAt } from '../elements/sky.ts';
+import { fallSnow, lieSnow, relaySnow, startSnow } from '../elements/snow.ts';
+import { standDrift, standTree } from '../elements/snowprops.ts';
+import type { Scene } from '../types.ts';
+import type { World } from '../world.ts';
 
 // For each engine running it: the aurora's own clock.
 const state = new WeakMap<World, { auT: number }>();

@@ -1,5 +1,5 @@
 // St Patrick's Day.
-import type { Bloom, Scene } from './types.ts';
+import type { Bloom, Scene } from '../types.ts';
 
 // Shamrocks: [kind, leaf, deeper].
 export const SHAMROCKS: readonly Bloom[] = [

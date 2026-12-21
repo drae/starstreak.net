@@ -1,5 +1,5 @@
 // St George's Day.
-import type { Bloom, Scene } from './types.ts';
+import type { Bloom, Scene } from '../types.ts';
 
 // Red roses, seen face-on: [kind, petals, deeper].
 export const ROSES: readonly Bloom[] = [

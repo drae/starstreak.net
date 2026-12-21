@@ -1,8 +1,8 @@
 // St David's Day: daffodils opening on the star and in the grass (the engine's flowers, shared with spring), a row of
 // leeks on the right, and the red dragon of Wales flying past behind the star.
 import { clamp01, easeOutBack } from '../../util.ts';
-import { breeze } from './shared/breeze.ts';
-import type { Scene } from './types.ts';
+import { breeze } from '../elements/breeze.ts';
+import type { Scene } from '../types.ts';
 import { SPRING_FLOWERS } from './spring.ts';
 
 // The red dragon, cartoon-style and flying left (about 190 px nose to tail at sc 1): a short deep chest, a long

@@ -1,5 +1,5 @@
 // The snow in the snowy scenes: falling, driven by the blizzard, lying on the star's edges, and shaken off them.
-import { clamp01, rand } from '../../../util.ts';
+import { clamp01, rand } from '../../util.ts';
 import type { World } from '../world.ts';
 
 interface Flake {
@@ -51,7 +51,7 @@ const own = (world: World) => {
 };
 
 /**
- * The scene's snowShade (see scenes/types.ts) at this strength of night, as [r, g, b] from 0 to 1 (white by day), or null
+ * The scene's snowShade (see types.ts) at this strength of night, as [r, g, b] from 0 to 1 (white by day), or null
  * where the scene has none. Used on the ground, the drift, snow on the props and on the star, so it all sits in the same
  * shadow.
  */
@@ -232,7 +232,7 @@ export const fallSnow = (world: World) => {
     const { fc, w, h, t, dt, on, scene, night, gx, gy, grx, gry, groundAt } = world,
         st = own(world),
         blizzard = on('blizzard');
-    // The scene's flakes setting (see scenes/types.ts): at night the flakes are smaller and dimmer, so the stars show, and
+    // The scene's flakes setting (see types.ts): at night the flakes are smaller and dimmer, so the stars show, and
     // tinted by the light around them; under an aurora they turn pale green.
     const FL = scene.flakes,
         flA = FL ? 1 - (1 - FL.alpha) * night : 1,

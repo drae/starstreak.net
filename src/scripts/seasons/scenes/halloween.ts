@@ -1,7 +1,7 @@
 // Halloween: dusk under a big moon and wispy clouds, bats, glowing pumpkins in the grass, and a witch flying past.
 import { rand, clamp01, easeOutBack } from '../../util.ts';
-import type { Scene } from './types.ts';
-import type { World } from './world.ts';
+import type { Scene } from '../types.ts';
+import type { World } from '../world.ts';
 
 interface Bat {
     x: number;

@@ -1,6 +1,6 @@
 // Christmas's sleigh, flying past behind the star.
 import { rand } from '../../util.ts';
-import type { World } from './world.ts';
+import type { World } from '../world.ts';
 
 // A sleigh and four reindeer, in colour (it flies by day), facing +x, about 200 px long at scale 1.
 const sleigh = (g: CanvasRenderingContext2D, x: number, y: number, ang: number, sc: number, t: number) => {
@@ -247,7 +247,7 @@ const sleigh = (g: CanvasRenderingContext2D, x: number, y: number, ang: number, 
 /** The sleigh on its way, during its event. */
 export const drawSleigh = ({ bc, ev, t, w, H0, trail }: World) => {
     if (ev?.name !== 'sleigh') return;
-    // An arc across the sky that dips behind the top point and the hat.
+    // An arc across the sky that dips behind the top point.
     const f = (t - ev.start) / ev.dur,
         sc = 0.9;
     const x = -220 + (w + 440) * f,
