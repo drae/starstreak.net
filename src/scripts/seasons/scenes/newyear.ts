@@ -1,9 +1,10 @@
 // New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. The snowman
 // has a party hat on.
-import { clamp01, easeOut, rand } from '../../util.ts';
 import { drawFireworks, fireworksOf, resetFireworks } from '../elements/fireworks.ts';
+import { SNOW } from '../elements/ground.ts';
 import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
 import { standDrift, standSnowman, standTree } from '../elements/snowprops.ts';
+import { clamp01, easeOut, rand } from '../../util.ts';
 import type { Scene } from '../types.ts';
 import type { World } from '../world.ts';
 
@@ -78,6 +79,7 @@ export const newyear: Scene = {
     label: 'New Year',
     kind: 'occasion',
     night: true,
+    turf: SNOW,
     events: [{ id: 'message', label: 'firework message', dur: 8.5 }],
     when: 'On the site: 31 December and 1 January',
     alt: 'The star at night over snowy ground, where a snowman in a party hat stands by a snowdrift and a little tree with a single bauble, with fireworks bursting into the digits of the new year in an arc over its top',

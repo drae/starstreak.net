@@ -18,6 +18,8 @@ export type Stand = (
     how: {
         /** From the ground's far edge (-1) to its near one (1). */
         depth: number;
+        /** How far down the page its foot is, in star pixels, where that isn't just where its depth puts it. */
+        y?: number;
         /** The radius of its shadow on the ground, in CSS pixels (none if left out). */
         shadow?: number;
         /** How far off the ground it is, in star pixels. */
@@ -28,6 +30,16 @@ export type Stand = (
         step?(world: World, dt: number): void;
     },
 ) => void;
+
+/** What the ground is: its colour, the blotches on it, and how much its grass sways (0: still); snow has none. */
+export interface Turf {
+    base: string;
+    blobs: readonly string[];
+    sway: number;
+    snow?: boolean;
+    /** The grass: how many blades, how long (from, to), their colours and width, and how many are in seed. */
+    grass?: { n: number; len: readonly [number, number]; cols: readonly string[]; wd: number; seeds?: number };
+}
 
 /** A flower opening on the star: [kind, petals, middle or deeper shade]. */
 export type Bloom = readonly [kind: string, petals: string, middle: string];
@@ -42,6 +54,10 @@ export interface Scene {
     night?: boolean;
     /** Set if it draws its own stars at night, not the engine's scattered ones. */
     ownStars?: boolean;
+    /** Its ground. */
+    turf: Turf;
+    /** The daytime sky's gradient, top to bottom: [stop, colour]. */
+    daySky?: readonly (readonly [number, string])[];
     /** Its events, played in turn. */
     events: readonly SceneEvent[];
     /** When it shows on the site, in words, and a description of it for screen readers. */
@@ -84,6 +100,10 @@ export interface Scene {
     reset?(world: World): void;
     /** As one of its events starts (world.ev; go by its start, as world.t may still be the last frame's). */
     onEvent?(world: World): void;
+    /** As one of its events ends (world.ev still set). */
+    onEventEnd?(world: World): void;
+    /** The sun, in the daytime sky, fading in and out with it. */
+    sun?(world: World): void;
     /** Behind the star, over the sky. */
     sky?(world: World): void;
     /** Behind the star, over the ground: things in the air, or flying past for its events. */

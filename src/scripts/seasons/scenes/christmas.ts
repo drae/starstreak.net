@@ -1,12 +1,14 @@
 // Christmas: fairy lights round the star's arms, presents in the snow, and a sleigh flying past.
 import { BoxGeometry, Group, Mesh, SphereGeometry, TorusGeometry } from 'three';
-import { fluff } from '../geometry.ts';
-import { bake, canvasTex, std } from '../props.ts';
-import { drawLights } from '../elements/lights.ts';
 import { blizzard } from '../elements/blizzard.ts';
+import { WINTER_SKY } from '../elements/daysky.ts';
+import { SNOW } from '../elements/ground.ts';
+import { drawLights } from '../elements/lights.ts';
+import { drawSleigh } from '../elements/sleigh.ts';
 import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
 import { standDrift, standTree } from '../elements/snowprops.ts';
-import { drawSleigh } from '../elements/sleigh.ts';
+import { fluff } from '../geometry.ts';
+import { bake, canvasTex, std } from '../props.ts';
 import type { Scene } from '../types.ts';
 
 type Motif = 'stripes' | 'dots' | 'stars';
@@ -99,6 +101,8 @@ export const christmas: Scene = {
     id: 'christmas',
     label: 'Christmas',
     kind: 'season',
+    turf: SNOW,
+    daySky: WINTER_SKY,
     events: [{ id: 'sleigh', label: 'sleigh', dur: 7.5 }, blizzard],
     when: 'On the site: 1 to 26 December; the presents are gone on Boxing Day',
     alt: 'The star in the snow with fairy lights wound round its arms, presents and a little tree with one red bauble on the snowy ground below, and a sleigh flying past behind it',

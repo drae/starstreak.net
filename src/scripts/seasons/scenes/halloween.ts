@@ -331,6 +331,12 @@ export const halloween: Scene = {
     label: 'Halloween',
     kind: 'occasion',
     night: true,
+    turf: {
+        base: '#4b4a37',
+        blobs: ['#3c3c2c', '#5b5a42', '#44432f'],
+        sway: 0.4,
+        grass: { n: 170, len: [4, 11], cols: ['#46512f', '#5a623e', '#6a6844'], wd: 1 },
+    },
     events: [{ id: 'witch', label: 'witch on a broom', dur: 8.5 }],
     when: 'On the site: 31 October',
     alt: 'The star at dusk under a moon and wispy clouds, with bats, glowing pumpkins in the grass below, and a witch flying past on a broom',

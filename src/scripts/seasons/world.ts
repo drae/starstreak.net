@@ -36,6 +36,9 @@ export interface World {
     /** Star pixels to the screen. */
     X: (x: number) => number;
     Y: (y: number) => number;
+    /** And back. */
+    starX: (x: number) => number;
+    starY: (y: number) => number;
     /** Seconds since the scene began, and since the last frame. */
     t: number;
     dt: number;
@@ -57,6 +60,14 @@ export interface World {
     proj: (k: number, sx: number, sy: number, lz?: number) => [number, number];
     /** The piece of the star at a point (star pixels): its index, or -1 for none (undefined off the star's picture). */
     pieceAt: (x: number, y: number) => number | undefined;
+    /** Whether there is paint at a point (star pixels), and how far down the paint starts at the top point. */
+    painted: (x: number, y: number) => boolean;
+    readonly topY: number;
+    /** The star's picture, in star pixels, as it looks flat. */
+    readonly starArt: HTMLCanvasElement;
+    /** Turns and squashes what is drawn next at a point of a piece the way its glass has turned, and returns how much of it
+     * shows (0 to 1). */
+    onGlass: (g: CanvasRenderingContext2D, k: number) => number;
     /** Each piece's middle, in star pixels. */
     readonly panes: readonly { cx: number; cy: number }[];
     /** The star's upward edges. */

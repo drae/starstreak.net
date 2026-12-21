@@ -1,11 +1,12 @@
 // Midwinter: dusk on the shortest day, the sun setting low on the left, the first stars, now and then an aurora or a few
 // shooting stars. The star has frost on its glass and snow on its edges.
-import { rand } from '../../util.ts';
 import { auroraReady, drawAurora, prepareAurora } from '../elements/aurora.ts';
 import { drawFrost } from '../elements/frost.ts';
+import { SNOW } from '../elements/ground.ts';
 import { figuresAt, skyAt } from '../elements/sky.ts';
 import { fallSnow, lieSnow, relaySnow, startSnow } from '../elements/snow.ts';
 import { standDrift, standTree } from '../elements/snowprops.ts';
+import { rand } from '../../util.ts';
 import type { Scene } from '../types.ts';
 import type { World } from '../world.ts';
 
@@ -33,6 +34,7 @@ export const midwinter: Scene = {
     kind: 'occasion',
     night: true,
     ownStars: true,
+    turf: SNOW,
     events: [
         { id: 'aurora', label: 'aurora', dur: 15 },
         { id: 'shooting', label: 'shooting stars', dur: 9 },

@@ -1,6 +1,6 @@
 // Bonfire Night: a bonfire on the left with smoke and embers going up from it, and fireworks behind the star.
-import { clamp01, rand } from '../../util.ts';
 import { drawFireworks, resetFireworks } from '../elements/fireworks.ts';
+import { clamp01, rand } from '../../util.ts';
 import type { Scene } from '../types.ts';
 import type { World } from '../world.ts';
 
@@ -201,6 +201,12 @@ export const bonfire: Scene = {
     label: 'Bonfire Night',
     kind: 'occasion',
     night: true,
+    turf: {
+        base: '#3e352a',
+        blobs: ['#2d271f', '#4b4033', '#352d24'],
+        sway: 0.3,
+        grass: { n: 110, len: [3, 8], cols: ['#45452d', '#575336'], wd: 1 },
+    },
     events: [{ id: 'finale', label: 'finale', dur: 4.5 }],
     when: 'On the site: 5 November',
     alt: 'The star at night above a bonfire, with fireworks and embers rising',

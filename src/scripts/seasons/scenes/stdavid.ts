@@ -1,9 +1,14 @@
 // St David's Day: daffodils opening on the star and in the grass (the engine's flowers, shared with spring), a row of
 // leeks on the right, and the red dragon of Wales flying past behind the star.
-import { clamp01, easeOutBack } from '../../util.ts';
+import { drawBlooms, startBlooms } from '../elements/blooms.ts';
 import { breeze } from '../elements/breeze.ts';
-import type { Scene } from '../types.ts';
+import { plantDaffodils } from '../elements/daffodils.ts';
+import { SPRING_SKY } from '../elements/daysky.ts';
+import { SPRING_GRASS } from '../elements/ground.ts';
+import { clearStems, drawStems, sortStems } from '../elements/stems.ts';
+import { clamp01, easeOutBack } from '../../util.ts';
 import { SPRING_FLOWERS } from './spring.ts';
+import type { Scene } from '../types.ts';
 
 // The red dragon, cartoon-style and flying left (about 190 px nose to tail at sc 1): a short deep chest, a long
 // slim neck that dips so the head flies low and forward, and a whip tail about half its length ending in a fan of
@@ -754,6 +759,8 @@ export const stdavid: Scene = {
     label: "St David's Day",
     kind: 'occasion',
     tint: ['#3fbf8f', 0.18],
+    turf: SPRING_GRASS,
+    daySky: SPRING_SKY,
     events: [{ id: 'dragon', label: 'dragon', dur: 11.5 }],
     when: 'On the site: 1 March',
     alt: 'Daffodils opening on the star above a patch of grass with a clump of daffodils and a row of leeks, and a red Welsh dragon flying past behind it',
@@ -790,5 +797,17 @@ export const stdavid: Scene = {
                 i,
             ),
         );
+    },
+
+    reset(world) {
+        clearStems(world);
+        // (A bigger clump than spring's, and no crocuses.)
+        plantDaffodils(world, 12, 0.04);
+        sortStems(world);
+        startBlooms(world);
+    },
+    onStar(world) {
+        drawStems(world);
+        drawBlooms(world);
     },
 };
