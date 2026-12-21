@@ -32,6 +32,23 @@ export interface Scene {
     fireworks?: readonly string[];
     /** The night sky's gradient, top to bottom: [stop, colour]. */
     nightSky?: readonly (readonly [number, string])[];
+    /** A colour multiplied into the star's glass at night (darker and cooler), so it sits in a dark sky. */
+    nightShade?: string;
+    /**
+     * A colour all the snow is multiplied by at night (the ground, the drift, snow on the props and on the star), so it
+     * sits in the night's shadow; without one, snow just greys a little. (With a nightLight too, the props take that light
+     * instead.)
+     */
+    snowShade?: string;
+    /** At night, the falling snow: smaller (size, times), dimmer (alpha, times) and tinted (multiplied), so stars show. */
+    flakes?: { size: number; alpha: number; tint: string };
+    /**
+     * At night, the light on the props (the tree, the drift, the snowman…): the hemisphere's sky and ground colours, the
+     * key light's colour, and how much of the studio reflections (env, times) they keep.
+     */
+    nightLight?: { sky: string; ground: string; key: string; env: number };
+    /** At night, the strength (times) of the light behind the star that shows as its pieces part. */
+    glowAtNight?: number;
 
     // Hooks, each called at its place in the engine's frame (so what is drawn keeps its order):
     /** Once, as the engine starts (before any event or trail exists: don't touch world.ev or world.trail here). */
@@ -42,8 +59,12 @@ export interface Scene {
     sky?(world: World): void;
     /** Behind the star: things flying past for its events. */
     behindEvents?(world: World): void;
+    /** Behind the star, just after the ground is drawn: light on the ground. */
+    afterGround?(world: World): void;
     /** In front of the star: things standing on the ground. */
     ground?(world: World): void;
+    /** In front of the star, after the frost and haze: light thrown onto the snow. */
+    front?(world: World): void;
     /** In front of everything: things flying about. */
     particles?(world: World): void;
 }

@@ -33,4 +33,16 @@ export interface World {
     readonly ev: { name: string; start: number; dur: number } | null;
     /** Sparks left behind things flying past. */
     readonly trail: TrailBit[];
+    /** How much of the named event is on now (0 to 1, easing in and out), and how much of the scene is showing. */
+    on: (name: string) => number;
+    readonly pres: number;
+    /** The ground: an oval patch under the star, centred at (gx, gy) with radii grx, gry (its far edge is the horizon). */
+    gx: number;
+    gy: number;
+    grx: number;
+    gry: number;
+    /** A point on a piece of the star (k, in star pixels, lz above the paint), wherever that piece is now, in CSS pixels. */
+    proj: (k: number, sx: number, sy: number, lz?: number) => [number, number];
+    /** The quality the engine is drawing at now: 0 (lowest) to 2. */
+    readonly quality: number;
 }

@@ -87,8 +87,10 @@ const moments = [
             return;
         }
         const { Seasons, SCENES: looks, lookFor } = engineModule;
-        const today = `${looks[lookFor(new Date())].label} (today)`;
-        items.find((b) => b.dataset.select === 'auto')!.textContent = today;
+        // (Kept up to date: on a page left open, the date's scene can change; see onState.)
+        let today = `${looks[lookFor(new Date())].label} (today)`;
+        const autoItem = items.find((b) => b.dataset.select === 'auto')!;
+        autoItem.textContent = today;
 
         let mode = 'auto';
         let engine: InstanceType<typeof Seasons> | undefined;
@@ -155,6 +157,13 @@ const moments = [
                         : undefined,
                 onState: (s: { look: string }) => {
                     if (mode === 'tour') labelEl.textContent = label(s.look);
+                    // The date's scene moved on (Christmas to Midwinter at 2pm on the 21st, say): the menu says so.
+                    // (Only when it is the date's scene: switching back to auto from a tour reports the tour's scene first.)
+                    if (mode === 'auto' && s.look && s.look === lookFor(new Date())) {
+                        today = `${looks[s.look].label} (today)`;
+                        autoItem.textContent = today;
+                        labelEl.textContent = today;
+                    }
                 },
                 onReady: () => {
                     root.classList.add('is-live');

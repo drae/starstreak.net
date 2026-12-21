@@ -236,6 +236,26 @@ export class Seasons {
             get trail() {
                 return trail;
             },
+            on: () => 0,
+            get pres() {
+                return pres;
+            },
+            get gx() {
+                return gx;
+            },
+            get gy() {
+                return gy;
+            },
+            get grx() {
+                return grx;
+            },
+            get gry() {
+                return gry;
+            },
+            proj: (k, sx, sy, lz) => proj(k, sx, sy, lz),
+            get quality() {
+                return Q;
+            },
         };
 
         const renderer = new T.WebGLRenderer({ canvas: gl, antialias: Q > 0, alpha: true });
@@ -988,7 +1008,8 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
         // Like the glint: shown (at no strength) on the first frame, so its shaders are built with the star's.
         let conWarm = true;
         const pieceAt = (x, y) => piece[Math.round(y) * SW + Math.round(x)];
-        const tintPieces = (tint, nightGlass) =>
+        // shade: a colour multiplied into the glass with the night (a scene's nightShade), to sit it in a dark sky.
+        const tintPieces = (tint, nightGlass, shade) =>
             meshes.forEach((m) => {
                 const g = m.ag,
                     n = +nightGlass || 0,
@@ -1006,6 +1027,15 @@ gl_FragColor = vec4(mix(vec3(0.3, 0.65, 1.0), vec3(1.0), clamp(core * (0.6 + swe
                     g.globalCompositeOperation = 'color';
                     g.globalAlpha = tint[1];
                     g.fillStyle = tint[0];
+                    g.fillRect(0, 0, m.art.width, m.art.height);
+                    g.globalAlpha = 1;
+                    g.globalCompositeOperation = 'destination-in';
+                    g.drawImage(src, 0, 0);
+                }
+                if (shade && n > 0) {
+                    g.globalCompositeOperation = 'multiply';
+                    g.globalAlpha = n;
+                    g.fillStyle = shade;
                     g.fillRect(0, 0, m.art.width, m.art.height);
                     g.globalAlpha = 1;
                     g.globalCompositeOperation = 'destination-in';
@@ -1843,19 +1873,49 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 });
         };
         let lastPropT = 0;
+        // A scene's snowShade (see scenes/types.ts): the colour all its snow is multiplied by at night strength n, as
+        // [r, g, b] from 0 to 1 (white by day), or null where the scene has none. Used on the ground, the drift, snow on
+        // the props and on the star, so it all sits in the same shadow.
+        const shadeRGB = (n) => {
+            const hex = LOOKS[look]?.snowShade;
+            if (!hex) return null;
+            return [1, 3, 5].map((i) => 1 - (1 - parseInt(hex.slice(i, i + 2), 16) / 255) * n);
+        };
+        const shadeC = new T.Color();
+        const lightC = new T.Color();
+        const shadeColor = (n) => shadeC.setRGB(...shadeRGB(n), T.SRGBColorSpace);
         const stepProps = (t, on) => {
             const dtP = Math.min(0.05, Math.max(0, t - lastPropT));
             lastPropT = t;
-            const lit = 1 - 0.55 * night * (look === 'midwinter' ? 0.3 : 1);
+            const lit = 1 - 0.55 * night * (look === 'midwinter' ? 0.25 : 1);
             propHemi.intensity = 0.7 * lit;
             propKey.intensity = 1.9 * lit;
-            // The snow on the snowman and the tree goes a little grey at night, a touch less than the drift so he still shows.
-            snowMat.color.setScalar(1 - 0.3 * night * (look === 'midwinter' ? 0.3 : 1));
+            // A scene's nightLight (see scenes/types.ts): the props take the colours of its light at night, so they sit in
+            // the scene rather than staying lit as by day.
+            const NL = LOOKS[look]?.nightLight,
+                nl = NL ? night : 0;
+            propHemi.color.set(0xeef4fb);
+            propHemi.groundColor.set(0x7088b2);
+            propKey.color.set(0xfff4e6);
+            propScene.environmentIntensity = 0.3;
+            if (nl > 0) {
+                propHemi.color.lerp(lightC.set(NL.sky), nl);
+                propHemi.groundColor.lerp(lightC.set(NL.ground), nl);
+                propKey.color.lerp(lightC.set(NL.key), nl);
+                propScene.environmentIntensity = 0.3 * (1 - (1 - NL.env) * nl);
+            }
+            // The snow on the snowman and the tree goes a little grey at night, a touch less than the drift so he still shows
+            // (or takes the scene's own snow shade).
+            // (Not where the scene has its own night light: that already colours them, and both made the drift muddy.)
+            const shaded = !!LOOKS[look]?.snowShade && !LOOKS[look]?.nightLight;
+            snowMat.color.setScalar(shaded || LOOKS[look]?.nightLight ? 1 : 1 - 0.3 * night);
+            if (shaded) snowMat.color.multiply(shadeColor(night));
             props.forEach((p) => {
                 // The snowbank goes blue-grey at night like the snow under it.
                 if (p.obj.userData.bank) {
-                    const dk = 1 - 0.4 * night * (look === 'midwinter' ? 0.3 : 1);
+                    const dk = shaded || LOOKS[look]?.nightLight ? 1 : 1 - 0.4 * night;
                     p.obj.material.color.setHex(0xdbe5f1).multiplyScalar(dk);
+                    if (shaded) p.obj.material.color.multiply(shadeColor(night));
                     p.obj.material.envMapIntensity = 0.25 * dk;
                 }
                 if (p.egg) {
@@ -4568,7 +4628,9 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             // is slow in some browsers).
             let img = groundImg.c;
             if (GROUNDS[look].snow && night > 0.01) {
-                const dk = Math.round(0.4 * night * (look === 'midwinter' ? 0.3 : 1) * 60) / 60;
+                // (Or, where the scene has a snow shade, multiplied by that.)
+                const sh = shadeRGB(night),
+                    dk = Math.round((sh ? 1 : 0.4) * night * 60) / 60;
                 if (dk > 0) {
                     const gd = groundImg.dark || (groundImg.dark = { c: document.createElement('canvas'), k: -1 });
                     if (gd.k !== dk) {
@@ -4576,9 +4638,17 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                         gd.c.height = img.height;
                         const dg = gd.c.getContext('2d');
                         dg.drawImage(img, 0, 0);
-                        dg.globalCompositeOperation = 'source-atop';
-                        dg.fillStyle = `rgba(0,0,0,${dk})`;
-                        dg.fillRect(0, 0, img.width, img.height);
+                        if (sh) {
+                            dg.globalCompositeOperation = 'multiply';
+                            dg.fillStyle = `rgb(${sh.map((v) => Math.round(v * 255)).join(',')})`;
+                            dg.fillRect(0, 0, img.width, img.height);
+                            dg.globalCompositeOperation = 'destination-in';
+                            dg.drawImage(img, 0, 0);
+                        } else {
+                            dg.globalCompositeOperation = 'source-atop';
+                            dg.fillStyle = `rgba(0,0,0,${dk})`;
+                            dg.fillRect(0, 0, img.width, img.height);
+                        }
                         gd.k = dk;
                     }
                     img = gd.c;
@@ -5449,6 +5519,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             tintPieces(
                 LOOKS[look].tint ? [LOOKS[look].tint[0], LOOKS[look].tint[1] * pres] : null,
                 LOOKS[look].night ? pres : 0,
+                LOOKS[look].nightShade,
             );
             paintStarArt();
             ev = null;
@@ -5648,10 +5719,12 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             nextEv = t + rand(13, 20);
         };
 
-        // What the mode asks for: which scene, and whether it comes and goes or stays.
+        // What the mode asks for: which scene, and whether it comes and goes or stays. (Auto's scene for the date is
+        // looked up only when the star, alone, is about to bring a scene in: see sequence.)
+        let autoLook = lookFor(new Date());
         const want = () => {
             const m = this.state.mode || 'auto';
-            if (m === 'auto') return { look: lookFor(new Date()), cycle: true };
+            if (m === 'auto') return { look: autoLook, cycle: true };
             if (m === 'tour') return { look: TOUR[tourAt % TOUR.length], cycle: true, tour: true };
             if (m === 'star') return { look: null };
             if (m.startsWith('ev:')) {
@@ -5709,7 +5782,11 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             this.lastSeq = now;
             if (phase === 'alone') {
                 pres = 0;
-                if (W.look && (now >= phaseEnd || !W.cycle) && (!W.cycle || (aloneMoved && still))) {
+                const due = (now >= phaseEnd || !W.cycle) && (!W.cycle || (aloneMoved && still));
+                // The date's scene, checked as it's chosen: so a page left open moves on (to Midwinter at 2pm on the
+                // 21st, say) at the next change of scene, without a reload.
+                if (due && (this.state.mode || 'auto') === 'auto') W.look = autoLook = lookFor(new Date());
+                if (W.look && due) {
                     if (W.look !== this.state.look) {
                         this.state.look = W.look;
                         this.setState({ look: W.look });
@@ -5772,7 +5849,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 (tintAt < 0 || Math.abs(pres - tintAt) > tintStep || (pres !== tintAt && (pres === 0 || pres === 1)))
             ) {
                 const tn = LOOKS[look].tint;
-                tintPieces(tn ? [tn[0], tn[1] * pres] : null, LOOKS[look].night ? pres : 0);
+                tintPieces(tn ? [tn[0], tn[1] * pres] : null, LOOKS[look].night ? pres : 0, LOOKS[look].nightShade);
                 tintAt = pres;
             }
         };
@@ -5924,6 +6001,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             }
             const e = ev ? envelope((t - ev.start) / ev.dur, 0.2, 0.3) : 0;
             const on = (name) => (ev && ev.name === name ? e : 0);
+            world.on = on;
 
             // The relief: 0 = the flat logo, 1 = full relief, as on the Relief board.
             let raised = 0,
@@ -6330,229 +6408,17 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 bc.fillStyle = gr;
                 bc.fillRect(0, 0, w, h);
                 bc.fillStyle = '#fff';
-                // (At Midwinter's dusk only the first few stars are out, high up, until the shooting stars bring out more.)
-                const mw = look === 'midwinter',
-                    sv = mw ? 0.3 + 0.7 * on('shooting') : 1;
-                sky.forEach((p) => {
-                    const k2 = mw
-                        ? clamp01(1 - p.y / (h * 0.5)) * sv * (p.ph > 4.5 || on('shooting') > 0.2 ? 1 : 0)
-                        : 1;
-                    if (k2 <= 0) return;
-                    bc.globalAlpha = night * k2 * (0.45 + 0.4 * Math.sin(t * 1.5 + p.ph));
-                    bc.beginPath();
-                    bc.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-                    bc.fill();
-                });
+                // (Midwinter draws the real sky instead: see scenes/midwinter.ts.)
+                if (look !== 'midwinter')
+                    sky.forEach((p) => {
+                        bc.globalAlpha = night * (0.45 + 0.4 * Math.sin(t * 1.5 + p.ph));
+                        bc.beginPath();
+                        bc.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                        bc.fill();
+                    });
                 bc.restore();
             }
             LOOKS[look].sky?.(world);
-            if (look === 'midwinter') {
-                // The sun low on the left, half down behind the far edge of the snow, in a wide orange haze; a soft warm light
-                // behind the star, so it glows.
-                const mx = X(70),
-                    my = gy - gry - 6 * s,
-                    R = 40 * s;
-                const haze = bc.createRadialGradient(mx, my, R * 0.4, mx, my, R * 5);
-                haze.addColorStop(0, 'rgba(255,214,190,0.6)');
-                haze.addColorStop(0.3, 'rgba(240,180,170,0.2)');
-                haze.addColorStop(1, 'rgba(230,170,170,0)');
-                bc.fillStyle = haze;
-                bc.fillRect(0, 0, w, h);
-                const disc = bc.createRadialGradient(mx, my, 0, mx, my, R);
-                disc.addColorStop(0, '#fff8ec');
-                disc.addColorStop(0.75, '#ffd8b8');
-                disc.addColorStop(1, 'rgba(255,190,160,0)');
-                bc.fillStyle = disc;
-                bc.beginPath();
-                bc.arc(mx, my, R, 0, Math.PI * 2);
-                bc.fill();
-                const [scx, scy] = proj(0, 397, 400, 0),
-                    SR = 340 * s;
-                const halo = bc.createRadialGradient(scx, scy, SR * 0.2, scx, scy, SR);
-                halo.addColorStop(0, 'rgba(220,235,255,0.26)');
-                halo.addColorStop(1, 'rgba(210,225,255,0)');
-                bc.fillStyle = halo;
-                bc.fillRect(0, 0, w, h);
-                const au = on('aurora');
-                if (au > 0.01) {
-                    // An aurora after the user's reference photo: broad, soft, blurred columns of light hanging in the sky, mostly
-                    // green and teal, bluer lower down, with now and then a purple-pink one hanging lower; dark gaps between them
-                    // where the stars show. The sky darkens a little behind them. The columns drift, widen and narrow, and their
-                    // brightness wanders; they brighten and quicken mid-event.
-                    // Cheap: about a dozen soft column pictures (made once) drawn into a canvas a tenth of the page's size, then
-                    // laid onto the sky in one go, stretched; the stretching is the blur.
-                    if (!this.auCol) {
-                        const PAL = [
-                            [
-                                [0, 'rgba(120,220,90,0)'],
-                                [0.28, 'rgba(120,225,100,0.95)'],
-                                [0.5, 'rgba(75,205,140,0.8)'],
-                                [0.78, 'rgba(60,140,195,0.28)'],
-                                [1, 'rgba(60,100,190,0)'],
-                            ],
-                            [
-                                [0, 'rgba(85,210,195,0)'],
-                                [0.28, 'rgba(85,215,200,0.9)'],
-                                [0.52, 'rgba(70,170,215,0.72)'],
-                                [0.8, 'rgba(80,115,215,0.26)'],
-                                [1, 'rgba(80,90,200,0)'],
-                            ],
-                            [
-                                [0, 'rgba(180,110,230,0)'],
-                                [0.3, 'rgba(190,95,220,0.95)'],
-                                [0.58, 'rgba(215,90,195,0.8)'],
-                                [0.84, 'rgba(150,80,200,0.3)'],
-                                [1, 'rgba(120,70,180,0)'],
-                            ],
-                        ];
-                        // Soft across, with a few faint streaks inside, as in the photo.
-                        const prof = [];
-                        for (let x = 0; x < 32; x++)
-                            prof.push(Math.exp(-(((x - 15.5) / 10.5) ** 2)) * (0.72 + 0.28 * vnoise(x * 0.45, 5.3)));
-                        this.auCol = PAL.map((stops) => {
-                            const c = document.createElement('canvas');
-                            c.width = 32;
-                            c.height = 96;
-                            const g = c.getContext('2d'),
-                                gr = g.createLinearGradient(0, 0, 0, 96);
-                            stops.forEach(([o2, c2]) => gr.addColorStop(o2, c2));
-                            g.fillStyle = gr;
-                            g.fillRect(0, 0, 32, 96);
-                            const im = g.getImageData(0, 0, 32, 96);
-                            for (let i = 0; i < 32 * 96; i++) im.data[i * 4 + 3] *= prof[i % 32];
-                            g.putImageData(im, 0, 0);
-                            return c;
-                        });
-                        this.auCv = document.createElement('canvas');
-                        this.auPh = 0;
-                    }
-                    const fA = ev && ev.name === 'aurora' ? (t - ev.start) / ev.dur : 0.5,
-                        surge = Math.exp(-(((fA - 0.55) / 0.14) ** 2));
-                    this.auPh += dt * (0.16 + 0.3 * surge);
-                    const AQ = 10,
-                        cv = this.auCv,
-                        cw2 = Math.ceil(w / AQ),
-                        ch2 = Math.ceil(h / AQ);
-                    const resized = cv.width !== cw2 || cv.height !== ch2;
-                    if (resized) {
-                        cv.width = cw2;
-                        cv.height = ch2;
-                    }
-                    // Redrawn every frame (it is cheap), every other frame at the lowest quality.
-                    if (resized || Q > 0 || frame % 2 === 0) {
-                        const ph2 = this.auPh,
-                            ag = cv.getContext('2d');
-                        ag.setTransform(1, 0, 0, 1, 0, 0);
-                        ag.clearRect(0, 0, cw2, ch2);
-                        ag.setTransform(1 / AQ, 0, 0, 1 / AQ, 0, 0);
-                        ag.globalCompositeOperation = 'lighter';
-                        // A faint green-teal haze along the top, which the columns hang from.
-                        const hz = ag.createLinearGradient(0, 0, 0, H0 * 0.4);
-                        hz.addColorStop(0, `rgba(70,170,130,${0.1 * au})`);
-                        hz.addColorStop(1, 'rgba(70,170,130,0)');
-                        ag.globalAlpha = 1;
-                        ag.fillStyle = hz;
-                        ag.fillRect(0, 0, w, H0 * 0.4);
-                        // Ribbons, as in the photo: soft columns side by side along a few curtains whose tops wave across the sky, so
-                        // they join into bands, brighter and dimmer in stretches (which still read as columns). The main curtain right
-                        // across, high; a fainter one behind it, higher; and a lower one to the right, running to purple and pink. Each
-                        // hangs to above the far edge of the snow. [start, span, top, wave, length, brightness, colour bias]
-                        const HZ = gy - gry,
-                            sp = Math.max(14, w / 28);
-                        [
-                            [-0.1, 1.2, 0.12, 0.14, 0.42, 1, 0],
-                            [-0.05, 1.1, -0.04, 0.08, 0.34, 0.45, 0.4],
-                            [0.5, 0.65, 0.42, 0.06, 0.32, 0.7, 0.8],
-                        ].forEach(([u0, span, ty, wav, ln, kb, cb], ri) => {
-                            const n = Math.ceil((w * span) / sp);
-                            for (let i = 0; i <= n; i++) {
-                                const u = i / n,
-                                    ends = smooth(u / 0.15) * smooth((1 - u) / 0.15);
-                                const br =
-                                    au *
-                                    kb *
-                                    ends *
-                                    (0.15 + 0.85 * smooth((vnoise(u * 7 - ph2 * 0.35, 4.6 + ri * 7) - 0.15) / 0.5)) *
-                                    (0.85 + 0.3 * surge);
-                                if (br < 0.03) continue;
-                                const x = w * (u0 + span * u) + sp * 0.4 * Math.sin(ph2 * 0.6 + i * 2.3);
-                                const top =
-                                    HZ *
-                                    (ty +
-                                        wav * Math.sin(u * 5.5 * span + 0.8 + ri * 2 + ph2 * 0.12) +
-                                        0.4 * wav * Math.sin(u * 13 * span - ph2 * 0.2 + ri));
-                                const len = Math.min(
-                                    HZ * (ln + 0.18 * vnoise(u * 4 + ph2 * 0.1, 2.3 + ri)),
-                                    HZ * 0.98 - top,
-                                );
-                                // 0 green, 1 teal, 2 purple-pink, wandering along the curtain.
-                                const m = Math.min(1.999, cb + 1.3 * vnoise(u * 2.4 * span + ph2 * 0.05, 12.5 + ri));
-                                const wd = sp * (2.2 + 0.8 * vnoise(u * 9 + ph2 * 0.25, 9.1 + ri));
-                                if (x + wd / 2 < 0 || x - wd / 2 > w) continue;
-                                const i0 = Math.floor(m),
-                                    f = m - i0;
-                                if (f < 0.97) {
-                                    ag.globalAlpha = br * (1 - f) * 0.65;
-                                    ag.drawImage(this.auCol[i0], x - wd / 2, top, wd, len);
-                                }
-                                if (f > 0.03) {
-                                    ag.globalAlpha = br * f * 0.65;
-                                    ag.drawImage(this.auCol[i0 + 1], x - wd / 2, top, wd, len);
-                                }
-                            }
-                        });
-                    }
-                    bc.save();
-                    // The sky darkens behind it, to the deep blue of a night sky.
-                    const dk = bc.createLinearGradient(0, 0, 0, H0 * 0.8);
-                    dk.addColorStop(0, `rgba(12,18,42,${0.42 * au})`);
-                    dk.addColorStop(0.6, `rgba(14,20,46,${0.22 * au})`);
-                    dk.addColorStop(1, 'rgba(14,20,46,0)');
-                    bc.fillStyle = dk;
-                    bc.fillRect(0, 0, w, H0 * 0.8);
-                    bc.globalCompositeOperation = 'lighter';
-                    bc.drawImage(this.auCv, 0, 0, w, h);
-                    bc.restore();
-                }
-                if (ev && ev.name === 'shooting') {
-                    // Shooting stars: a few, one after another, streaking down and to the left across the high sky.
-                    if (!ev.shoots)
-                        ev.shoots = [0.18, 0.42, 0.66].map((f0) => ({
-                            f0,
-                            x: rand(w * 0.45, w * 0.95),
-                            y: rand(H0 * 0.02, H0 * 0.22),
-                            a: rand(0.3, 0.5),
-                            len: rand(0.9, 1.2),
-                        }));
-                    const f = (t - ev.start) / ev.dur;
-                    bc.save();
-                    bc.globalCompositeOperation = 'lighter';
-                    bc.lineCap = 'round';
-                    ev.shoots.forEach((sh) => {
-                        const u = ((f - sh.f0) * ev.dur) / 1.1;
-                        if (u <= 0 || u >= 1) return;
-                        const d = 520 * s * sh.len * u,
-                            hx = sh.x - Math.cos(sh.a) * d,
-                            hy = sh.y + Math.sin(sh.a) * d,
-                            tl = 130 * s * Math.min(1, u * 3),
-                            a = Math.sin(Math.PI * u);
-                        const tg = bc.createLinearGradient(hx, hy, hx + Math.cos(sh.a) * tl, hy - Math.sin(sh.a) * tl);
-                        tg.addColorStop(0, `rgba(255,250,235,${a})`);
-                        tg.addColorStop(1, 'rgba(180,200,255,0)');
-                        bc.strokeStyle = tg;
-                        bc.lineWidth = 2.2 * s;
-                        bc.beginPath();
-                        bc.moveTo(hx, hy);
-                        bc.lineTo(hx + Math.cos(sh.a) * tl, hy - Math.sin(sh.a) * tl);
-                        bc.stroke();
-                        bc.fillStyle = `rgba(255,255,245,${a})`;
-                        bc.beginPath();
-                        bc.arc(hx, hy, 2 * s, 0, Math.PI * 2);
-                        bc.fill();
-                    });
-                    bc.restore();
-                }
-            }
             // Daytime skies: spring a paler, softer blue than summer's; autumn a muted grey-blue, warming a little towards the
             // ground; winter (and Christmas) a cold, overcast blue-grey, lightening towards the snow. Each fades with its scene.
             const PALE = {
@@ -6773,23 +6639,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
             props.forEach((p) => {
                 if (p.shadow) footShadow(bc, p.sx + p.shadow * 0.15, p.sy + 1, p.shadow, 0.26);
             });
-            if (look === 'midwinter') {
-                // The last of the light on the snow: a faint pink towards the sun, cold blue away from it.
-                bc.save();
-                bc.translate(gx, gy);
-                bc.scale(1, gry / grx);
-                [
-                    [-0.45, 'rgba(250,200,190,0.28)', 'rgba(250,200,190,0)'],
-                    [0.45, 'rgba(190,200,240,0.3)', 'rgba(190,200,240,0)'],
-                ].forEach(([u, c0, c1]) => {
-                    const rg = bc.createRadialGradient(grx * u, 0, 0, grx * u, 0, grx * 0.75);
-                    rg.addColorStop(0, c0);
-                    rg.addColorStop(1, c1);
-                    bc.fillStyle = rg;
-                    bc.fillRect(-grx, -grx, grx * 2, grx * 2);
-                });
-                bc.restore();
-            }
+            LOOKS[look].afterGround?.(world);
             drawBlades(bc, false, t, look === 'autumn' ? gust * 1.2 : 0);
             if (look === 'bonfire') {
                 // A faint smoke going up behind the star.
@@ -6938,11 +6788,13 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
 
             if (breath > 0.01) {
                 // A soft light behind the star, showing through the gaps as the pieces part.
+                // (Dimmer at night where the scene asks: its glowAtNight.)
                 const [cx, cy] = proj(0, 397, 400, 0),
-                    R = 330 * s;
+                    R = 330 * s,
+                    gk = breath * (1 - (1 - (LOOKS[look]?.glowAtNight ?? 1)) * night);
                 const lg = bc.createRadialGradient(cx, cy, 0, cx, cy, R);
-                lg.addColorStop(0, `rgba(255,250,235,${0.75 * breath})`);
-                lg.addColorStop(0.6, `rgba(255,245,225,${0.35 * breath})`);
+                lg.addColorStop(0, `rgba(255,250,235,${0.75 * gk})`);
+                lg.addColorStop(0.6, `rgba(255,245,225,${0.35 * gk})`);
                 lg.addColorStop(1, 'rgba(255,245,225,0)');
                 bc.fillStyle = lg;
                 bc.fillRect(cx - R, cy - R, R * 2, R * 2);
@@ -7076,6 +6928,8 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 }
                 fc.save();
                 fc.lineJoin = 'round';
+                // (Each cap's shape and colour is kept, so Midwinter can lay its snow again over the frost drawn later.)
+                this.capFills = [];
                 caps.forEach((c) => {
                     const tops = [],
                         base = [];
@@ -7101,8 +6955,17 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                     fc.translate(0, 1);
                     fc.fill();
                     fc.restore();
-                    fc.fillStyle = '#fff';
+                    // (In the scene's snow shade at night, like the snow on the ground.)
+                    const sh = night > 0.01 && shadeRGB(night);
+                    fc.fillStyle = sh ? `rgb(${sh.map((v) => Math.round(v * 255)).join(',')})` : '#fff';
                     fc.fill();
+                    {
+                        const pth = new Path2D();
+                        base.forEach(([x, y], i) => (i ? pth.lineTo(x, y) : pth.moveTo(x, y)));
+                        for (let i = tops.length - 1; i >= 0; i--) pth.lineTo(tops[i][0], tops[i][1]);
+                        pth.closePath();
+                        this.capFills.push([pth, fc.fillStyle]);
+                    }
                     // Only the snow's top edge gets a line, and only where there is snow.
                     fc.strokeStyle = 'rgba(130,160,195,0.7)';
                     fc.lineWidth = 1;
@@ -8527,7 +8390,7 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 }
                 // Each pane's frost mapped through that pane: it stays on the glass through every move.
                 fc.save();
-                fc.globalAlpha = 0.9 * pres;
+                fc.globalAlpha = 0.66 * pres;
                 this.frostTex.forEach((ft, k2) => {
                     const m = meshes[k2],
                         [ox, oy] = proj(k2, m.cx, m.cy, 24),
@@ -8548,43 +8411,29 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                     fc.drawImage(ft.c, ft.x0, ft.y0, ft.bw, ft.bh);
                 });
                 fc.restore();
+                // The snow lying on the star goes over the frost, not under it (else the frost's bright edges show through).
+                if (this.capFills?.length) {
+                    fc.save();
+                    fc.globalAlpha = pres;
+                    this.capFills.forEach(([pth, col]) => {
+                        fc.fillStyle = col;
+                        fc.fill(pth);
+                    });
+                    fc.restore();
+                    this.capFills = [];
+                }
                 const haze = fc.createLinearGradient(0, gy - gry * 1.6, 0, gy + gry);
-                haze.addColorStop(0, 'rgba(225,235,255,0)');
-                haze.addColorStop(0.6, 'rgba(225,235,255,0.2)');
-                haze.addColorStop(1, 'rgba(225,235,255,0)');
+                // (A low mist in the dusk's colour, not white, so it doesn't lighten the snow.)
+                haze.addColorStop(0, 'rgba(150,146,200,0)');
+                haze.addColorStop(0.6, 'rgba(150,146,200,0.14)');
+                haze.addColorStop(1, 'rgba(150,146,200,0)');
                 fc.save();
                 fc.globalAlpha = pres;
                 fc.fillStyle = haze;
                 fc.fillRect(0, gy - gry * 1.6, w, gry * 2.6);
                 fc.restore();
-                // The aurora's light, faintly on the snow.
-                const au2 = on('aurora');
-                if (au2 > 0.01 && this.auCv) {
-                    // The aurora's glow on the snow: its soft picture turned over below the far edge of the ground, squashed, faint.
-                    const hz = gy - gry;
-                    fc.save();
-                    fc.beginPath();
-                    fc.ellipse(gx, gy, grx, gry, 0, 0, Math.PI * 2);
-                    fc.clip();
-                    fc.globalAlpha = 0.45 * au2 * pres;
-                    fc.translate(0, hz);
-                    fc.scale(1, -0.35);
-                    fc.translate(0, -H0 * 0.52);
-                    fc.drawImage(this.auCv, 0, 0, w, h);
-                    fc.restore();
-                }
-                if (au2 > 0.01) {
-                    fc.save();
-                    fc.translate(gx, gy);
-                    fc.scale(1, gry / grx);
-                    const rg = fc.createRadialGradient(0, 0, 0, 0, 0, grx);
-                    rg.addColorStop(0, `rgba(90,230,160,${0.05 * au2 * pres})`);
-                    rg.addColorStop(1, 'rgba(90,230,160,0)');
-                    fc.fillStyle = rg;
-                    fc.fillRect(-grx, -grx, grx * 2, grx * 2);
-                    fc.restore();
-                }
             }
+            LOOKS[look].front?.(world);
             if (look === 'midsummer') {
                 // Now and then a breeze takes the seeds off the clocks and floats them up and away on the warm air; the clocks
                 // fill out again slowly afterwards.
@@ -8708,10 +8557,41 @@ gl_FragColor = vec4(mix(uCol, vec3(1.0), hl * 0.55), a);`,
                 g.fillRect(0, 0, R * 2, R * 2);
                 this.flakeSp = c;
             }
-            const flakeSp = this.flakeSp,
+            // A scene's flakes setting (see scenes/types.ts): at night the flakes are smaller and dimmer, so the stars show,
+            // and tinted by the light around them; under an aurora they turn pale green. (Tinted copies of the sprite, made
+            // once each.)
+            const FL = LOOKS[look]?.flakes,
+                flNight = FL ? night : 0,
+                tintedFlake = (col) => {
+                    const cache = this.flakeTints || (this.flakeTints = new Map());
+                    let c = cache.get(col);
+                    if (!c) {
+                        c = document.createElement('canvas');
+                        c.width = c.height = this.flakeSp.width;
+                        const g = c.getContext('2d');
+                        g.drawImage(this.flakeSp, 0, 0);
+                        g.globalCompositeOperation = 'multiply';
+                        g.fillStyle = col;
+                        g.fillRect(0, 0, c.width, c.height);
+                        g.globalCompositeOperation = 'destination-in';
+                        g.drawImage(this.flakeSp, 0, 0);
+                        cache.set(col, c);
+                    }
+                    return c;
+                },
+                flA = FL ? 1 - (1 - FL.alpha) * flNight : 1,
+                flS = FL ? 1 - (1 - FL.size) * flNight : 1,
+                flAu = FL ? on('aurora') : 0,
+                flSp = FL ? tintedFlake(FL.tint) : this.flakeSp,
+                flSpAu = flAu > 0.01 ? tintedFlake('#b2ecd0') : null,
                 softFlake = (x, y, r, a = 1) => {
-                    fc.globalAlpha = a;
-                    fc.drawImage(flakeSp, x - r * 1.7, y - r * 1.7, r * 3.4, r * 3.4);
+                    const q = r * flS;
+                    fc.globalAlpha = a * flA * (1 - flAu);
+                    fc.drawImage(flSp, x - q * 1.7, y - q * 1.7, q * 3.4, q * 3.4);
+                    if (flSpAu) {
+                        fc.globalAlpha = a * flA * flAu;
+                        fc.drawImage(flSpAu, x - q * 1.7, y - q * 1.7, q * 3.4, q * 3.4);
+                    }
                     fc.globalAlpha = 1;
                 };
             if (snowy) {
