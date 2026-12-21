@@ -1,4 +1,4 @@
-// Precomputes the paint splatter move's data from public/splash.jpg and the star's pieces (src/scripts/seasons/star/pieces.ts):
+// Precomputes the paint splatter move's data from public/splash.jpg and the star's pieces (src/seasons/star/pieces.ts):
 //   splat.png  - map, a pixel a star pixel: red, when (0 to 1 through the throwing) each spot of paint lands; green, when
 //                (0 to 1 through the wiping) the wipe that first cleans the old paint off reaches it
 //   splat.json - the colours in painting order, each flick's direction, the larger drops (for the drops in flight), and
@@ -12,7 +12,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { MathUtils } from 'three';
-import { PIECES, SPLASH_AT, SW, SH } from '../src/scripts/seasons/star/pieces.ts';
+import { PIECES, SPLASH_AT, SW, SH } from '../src/seasons/star/pieces.ts';
 
 const OUT = process.argv[2] ?? join(import.meta.dirname, '../public');
 const W = SW,

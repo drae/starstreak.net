@@ -2,7 +2,7 @@
 // A Christmas card: a big tree in the snow under a greeting that arches over it, signed along the bottom. Every 15
 // seconds it turns from day to night or back: at night the greeting changes to the New Year and fireworks go up behind
 // the tree. The scene is drawn by
-// scripts/john.ts; the greeting is real text on two arcs, laid out to fit the screen by the same script.
+// src/lib/john.ts; the greeting is real text on two arcs, laid out to fit the screen by the same script.
 import Base from '../layouts/Base.astro';
 ---
 
@@ -173,7 +173,7 @@ import Base from '../layouts/Base.astro';
 </style>
 
 <script>
-    import { FONT, startJohn } from '../scripts/john';
+    import { FONT, startJohn } from '../lib/john';
 
     const card = document.querySelector<HTMLElement>('.card')!;
     const svg = card.querySelector<SVGSVGElement>('.greeting')!;

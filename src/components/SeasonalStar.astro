@@ -1,11 +1,11 @@
 ---
 // The star with its scene for the date. The SVG star (IdleStar) shows at first paint and stays for anyone who asks for
 // reduced motion or has no WebGL; otherwise it shows in the 3D star's frosted look while the three.js engine
-// (scripts/seasons/engine.js) loads after first paint, and the engine takes over once it has drawn. The star is alone at
+// (src/seasons/engine.js) loads after first paint, and the engine takes over once it has drawn. The star is alone at
 // first, then the date's scene fades in, stays a while and fades out again.
 // The menu at the bottom right shows the other scenes and events out of season, or a tour of them all.
 import IdleStar from './IdleStar.astro';
-import { SCENES, YEAR_ORDER, runLabel } from '../scripts/seasons/scenes/index.ts';
+import { SCENES, YEAR_ORDER, runLabel } from '../seasons/scenes/index.ts';
 
 // Through the year, from New Year to Christmas.
 const looks = YEAR_ORDER.map((id) => [id, SCENES[id]] as const);
@@ -79,9 +79,9 @@ const moments = [
     async function start() {
         // No WebGL after all (a blocked GPU, say), or the engine won't load: the plain SVG star stays.
         const probe = document.createElement('canvas');
-        let engineModule: typeof import('../scripts/seasons/engine.js') | undefined;
+        let engineModule: typeof import('../seasons/engine.js') | undefined;
         if (probe.getContext('webgl2') || probe.getContext('webgl'))
-            engineModule = await import('../scripts/seasons/engine.js').catch(() => undefined);
+            engineModule = await import('../seasons/engine.js').catch(() => undefined);
         if (!engineModule) {
             root.classList.remove('will-live');
             return;
@@ -223,7 +223,7 @@ const moments = [
     }
 
     /* The SVG star at the engine's size and place, so the hand-over doesn't jump. --s is one star pixel on screen.
-       The engine (seasons/engine.js start(), fit) lays out at s = 0.5 and scales by k = 2 --s, with a ground strip of 100k and
+       The engine (src/seasons/engine.js start(), fit) lays out at s = 0.5 and scales by k = 2 --s, with a ground strip of 100k and
        the star's centre 18k below the middle of the rest: so --s is the smaller of 0.66 w / 794 and
        0.68 h / 756 / (1 + 200 * 0.68 / 756), and the centre is 32k = 64 --s above the middle of the screen. */
     .seasonal :global(.logo) {

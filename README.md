@@ -31,11 +31,11 @@ back after a rest. Now and then the star does something by itself: it tilts, bre
 them round or passes them round clockwise, and whatever is on it responds. The small menu at the bottom right shows the
 other scenes out of season, a single scene's events or the star's moves one after another, or a tour of them all.
 
-The scenes are drawn by a three.js engine (`src/scripts/seasons/engine.js`) that loads after the page first paints and
-takes over once it has drawn. Each scene has its own file in `src/scripts/seasons/scenes/` (its name, dates, events and
+The scenes are drawn by a three.js engine (`src/seasons/engine.js`) that loads after the page first paints and
+takes over once it has drawn. Each scene has its own file in `src/seasons/scenes/` (its name, dates, events and
 colours), what the scenes are made of (snow, flowers, rain, fireworks, the sleigh, the ground and so on) is in
-`src/scripts/seasons/elements/`, the star's pieces are in `src/scripts/seasons/star/`, and small maths shared with the /john card is in
-`src/scripts/util.ts`. The paint
+`src/seasons/elements/`, the star's pieces are in `src/seasons/star/`, and small maths shared with the /john card is in
+`src/lib/util.ts`. The paint
 splatter move's data (`public/splat.png`, `public/splat.json`) is made by `node scripts/make-splat.mjs`, and the favicons
 by `node scripts/make-favicons.mjs`. Phones and small machines start at a lighter
 quality, and the engine drops a level itself if frames are slow. `?q=high`, `?q=mid` or `?q=low` fixes the level, and
