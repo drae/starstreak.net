@@ -1,4 +1,5 @@
 // Midsummer.
+import { fillGlow } from '../elements/backdrop.ts';
 import { drawBlooms, startBlooms } from '../elements/blooms.ts';
 import { drawFireflies, resetFireflies } from '../elements/fireflies.ts';
 import type { FlowerKind } from '../elements/flowerheads.ts';
@@ -61,7 +62,8 @@ export const midsummer: Scene = {
         startBlooms(world);
     },
     // Big and low on the right, just above the far edge of the grass, in a wide warm haze.
-    sun({ bc, X, Y, s, w, h, t }) {
+    sun(world) {
+        const { bc, X, Y, s, t } = world;
         const mx = X(700),
             my = Y(735),
             R = 50 * s,
@@ -72,7 +74,7 @@ export const midsummer: Scene = {
         haze.addColorStop(0.55, 'rgba(255,170,100,0.1)');
         haze.addColorStop(1, 'rgba(255,170,100,0)');
         bc.fillStyle = haze;
-        bc.fillRect(0, 0, w, h);
+        fillGlow(bc, world, mx, my, R * 9 * br);
         const disc = bc.createRadialGradient(mx, my, 0, mx, my, R);
         disc.addColorStop(0, '#fffbe8');
         disc.addColorStop(0.7, '#ffe9a8');

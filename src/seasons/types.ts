@@ -106,6 +106,9 @@ export interface Scene {
     sun?(world: World): void;
     /** Behind the star, over the sky. */
     sky?(world: World): void;
+    /** What is still in its sky (no movement, no fading), over the gradient and under everything else: painted once and kept
+     * (see backdrop.ts). Only for scenes with ownStars, which it would otherwise go under. */
+    stillSky?(c: CanvasRenderingContext2D, world: World): void;
     /** Behind the star, over the ground: things in the air, or flying past for its events. */
     behindEvents?(world: World): void;
     /** Behind the star, just after the ground is drawn: light on the ground. */

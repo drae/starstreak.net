@@ -1,4 +1,5 @@
 // Summer.
+import { fillGlow } from '../elements/backdrop.ts';
 import type { FlowerKind } from '../elements/flowerheads.ts';
 import { sizeOf } from '../elements/flowerheads.ts';
 import { drawInsects, sendButterflies, startBees } from '../elements/insects.ts';
@@ -70,7 +71,8 @@ export const summer: Scene = {
         plantMeadow(world);
     },
     onEvent: sendButterflies,
-    sun({ bc, X, Y, s, w, h, t }) {
+    sun(world) {
+        const { bc, X, Y, s, t } = world;
         // The sun, top right and partly behind the star like the moon: no rays or face, just a white-hot disc, a soft bloom
         // and a wide warm haze around it, breathing very slightly.
         const mx = X(585),
@@ -83,7 +85,7 @@ export const summer: Scene = {
         haze.addColorStop(0.5, 'rgba(255,226,170,0.09)');
         haze.addColorStop(1, 'rgba(255,226,170,0)');
         bc.fillStyle = haze;
-        bc.fillRect(0, 0, w, h);
+        fillGlow(bc, world, mx, my, R * 7.5 * br);
         const bloomG = bc.createRadialGradient(mx, my, R * 0.9, mx, my, R * 2.1 * br);
         bloomG.addColorStop(0, 'rgba(255,255,248,0.95)');
         bloomG.addColorStop(1, 'rgba(255,252,240,0)');

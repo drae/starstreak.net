@@ -46,3 +46,9 @@ export const STAR_RUN = [
 export const SEQ = { FIRST: 5, FADE: 0.9, HOLD: 90, ALONE: 8, TOUR_HOLD: 40, TOUR_ALONE: 5, SETTLE: 2.5, MOVE_IN: 1.5 };
 // A bright rim along the glass edges (0 = none).
 export const RIM = 0;
+
+/** The night sky, top to bottom, where a scene has none of its own (its nightSky). */
+export const NIGHT_SKY = [
+    [0, '#081028'],
+    [1, '#1c2b57'],
+] as const;

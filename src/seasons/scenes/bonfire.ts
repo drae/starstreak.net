@@ -1,4 +1,5 @@
 // Bonfire Night: a bonfire on the left with smoke and embers going up from it, and fireworks behind the star.
+import { fillGlow } from '../elements/backdrop.ts';
 import { drawFireworks, resetFireworks } from '../elements/fireworks.ts';
 import { clamp01, rand } from '../../lib/util.ts';
 import type { Scene } from '../types.ts';
@@ -240,7 +241,7 @@ export const bonfire: Scene = {
 
     sky(world) {
         // The fire's light on the night.
-        const { bc, t, w, h } = world,
+        const { bc, t, w } = world,
             { fireX, fireY } = own(world);
         const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3);
         const gr = bc.createRadialGradient(fireX, fireY - 20, 10, fireX, fireY - 20, w * 0.62);
@@ -248,7 +249,7 @@ export const bonfire: Scene = {
         gr.addColorStop(0.5, `rgba(220,80,20,${0.3 * fl})`);
         gr.addColorStop(1, 'rgba(200,60,20,0)');
         bc.fillStyle = gr;
-        bc.fillRect(0, 0, w, h);
+        fillGlow(bc, world, fireX, fireY - 20, w * 0.62);
     },
 
     behindEvents(world) {

@@ -28,7 +28,7 @@ const THREE = {
     HemisphereLight,
     RoomEnvironment,
 };
-import { SPLASH, MOVE_DUR, STAR_RUN, SEQ } from './config.ts';
+import { SPLASH, MOVE_DUR, NIGHT_SKY, STAR_RUN, SEQ } from './config.ts';
 import { makeCaps } from './star/caps.ts';
 import { makeConstellation } from './star/constellation.ts';
 import { makeGlint } from './star/glint.ts';
@@ -38,6 +38,7 @@ import { LOOP, PIECES, SH, SW } from './star/pieces.ts';
 import { SPL_FLY, SPL_T0, SPL_WIPE, makeSplatter } from './star/splatter.ts';
 import { makeUniforms } from './star/uniforms.ts';
 import { SCENES as LOOKS, EVENTS, lookFor } from './scenes/index.ts';
+import { layBackdrop, paintSky } from './elements/backdrop.ts';
 import { drawGrass, drawGround, layGround } from './elements/ground.ts';
 import { rand, clamp01, smooth, easeInOut, envelope } from '../lib/util.ts';
 
@@ -1174,19 +1175,27 @@ export class Seasons {
 
             // ---- Behind the star.
             bc.setTransform(dpr, 0, 0, dpr, 0, 0);
-            bc.clearRect(0, 0, w, h);
-            night += ((LOOKS[look].night ? 1 : 0) - night) * Math.min(1, dt * 3);
-            if (night > 0.01) {
+            // Both settle on exactly in or out (they'd only ever get closer).
+            const near = (v, to) => (Math.abs(v - to) < 0.002 ? to : v);
+            night = near(
+                night + ((LOOKS[look].night ? 1 : 0) - night) * Math.min(1, dt * 3),
+                LOOKS[look].night ? 1 : 0,
+            );
+            // (The scene's daytime sky fades in with it, and out with the next, if that has none.)
+            const today = LOOKS[look].daySky ? LOOKS[look] : null;
+            if (today) dayScene = today;
+            day = near(day + ((today ? 1 : 0) - day) * Math.min(1, dt * 3), today ? 1 : 0);
+            const nightStops = LOOKS[look].nightSky ?? NIGHT_SKY,
+                dayIn = day === 1,
+                nightIn = night === 1 && day === 0;
+            // A sky fully in is a picture, kept and copied; one fading is painted.
+            if (dayIn) layBackdrop(world, dayScene, dayScene.daySky);
+            else if (nightIn) layBackdrop(world, LOOKS[look], nightStops);
+            else bc.clearRect(0, 0, w, h);
+            if (night > 0.01 && !dayIn) {
                 bc.save();
                 bc.globalAlpha = night;
-                const gr = bc.createLinearGradient(0, 0, 0, h);
-                const stops = LOOKS[look].nightSky ?? [
-                    [0, '#081028'],
-                    [1, '#1c2b57'],
-                ];
-                stops.forEach(([at, col]) => gr.addColorStop(at, col));
-                bc.fillStyle = gr;
-                bc.fillRect(0, 0, w, h);
+                if (!nightIn) paintSky(bc, world, nightStops);
                 bc.fillStyle = '#fff';
                 // (Unless the scene draws its own.)
                 if (!LOOKS[look].ownStars)
@@ -1198,20 +1207,14 @@ export class Seasons {
                     });
                 bc.restore();
             }
-            // The scene's daytime sky, fading in with it (and out with the next, if that has none).
-            const today = LOOKS[look].daySky ? LOOKS[look] : null;
-            if (today) dayScene = today;
-            day += ((today ? 1 : 0) - day) * Math.min(1, dt * 3);
             if (day > 0.01 && dayScene) {
                 bc.save();
                 bc.globalAlpha = day;
-                const gr = bc.createLinearGradient(0, 0, 0, h);
-                dayScene.daySky.forEach(([at, col]) => gr.addColorStop(at, col));
-                bc.fillStyle = gr;
-                bc.fillRect(0, 0, w, h);
+                if (!dayIn) paintSky(bc, world, dayScene.daySky);
                 dayScene.sun?.(world);
                 bc.restore();
             }
+            if (!dayIn && !nightIn) LOOKS[look].stillSky?.(bc, world);
             LOOKS[look].sky?.(world);
             // The ground, and the grass at the back of it.
             drawGround(world);

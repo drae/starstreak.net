@@ -1,6 +1,7 @@
 // Midwinter: dusk on the shortest day, the sun setting low on the left, the first stars, now and then an aurora or a few
 // shooting stars. The star has frost on its glass and snow on its edges.
 import { auroraReady, drawAurora, endAurora, prepareAurora } from '../elements/aurora.ts';
+import { fillGlow } from '../elements/backdrop.ts';
 import { drawFrost } from '../elements/frost.ts';
 import { SNOW } from '../elements/ground.ts';
 import { figuresAt, skyAt } from '../elements/sky.ts';
@@ -81,44 +82,44 @@ export const midwinter: Scene = {
         standTree(stand);
     },
 
+    stillSky(c, { w, h, X, gy, gry }) {
+        // The afterglow, sitting on the horizon: violet fading up into the blue, then pink, coral, and a thin strip of gold
+        // along the horizon itself, dying away just below it into the snow.
+        const hz = gy - gry,
+            ag = c.createLinearGradient(0, hz - 0.36 * h, 0, hz + 0.1 * h),
+            at = (y: number) => (y - (hz - 0.36 * h)) / (0.46 * h);
+        ag.addColorStop(0, 'rgba(120,90,170,0)');
+        ag.addColorStop(at(hz - 0.2 * h), 'rgba(140,96,160,0.16)');
+        ag.addColorStop(at(hz - 0.1 * h), 'rgba(196,110,140,0.26)');
+        ag.addColorStop(at(hz - 0.035 * h), 'rgba(222,130,110,0.34)');
+        ag.addColorStop(at(hz - 0.004 * h), 'rgba(236,166,96,0.4)');
+        ag.addColorStop(at(hz + 0.03 * h), 'rgba(200,140,130,0.2)');
+        ag.addColorStop(1, 'rgba(160,130,160,0)');
+        c.fillStyle = ag;
+        c.fillRect(0, hz - 0.36 * h, w, 0.46 * h);
+        // Strongest round the sun, spreading out along the horizon: gold, coral, rose, fading to violet.
+        const rx = 0.9 * w,
+            ry = 0.2 * h;
+        c.save();
+        c.translate(X(70), hz - 0.01 * h);
+        c.scale(1, ry / rx);
+        const sg = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+        sg.addColorStop(0, 'rgba(255,196,110,0.6)');
+        sg.addColorStop(0.1, 'rgba(244,156,100,0.45)');
+        sg.addColorStop(0.3, 'rgba(214,118,128,0.26)');
+        sg.addColorStop(0.6, 'rgba(150,100,165,0.1)');
+        sg.addColorStop(1, 'rgba(120,90,170,0)');
+        c.fillStyle = sg;
+        c.fillRect(-rx, -rx, rx * 2, rx * 2);
+        c.restore();
+    },
+
     sky(world) {
         const { bc, w, h, H0, s, X, gy, gry, t, dt, ev, on, proj } = world;
         // The sun low on the left, half down behind the far edge of the snow, in a wide orange haze; a soft warm light
         // behind the star, so it glows.
         // The stars: each by how bright it is against the sky behind it, so at dusk only the brightest show low in the glow
         // and fainter ones higher up; more come out when the aurora darkens the sky or with the shooting stars.
-        // The afterglow, sitting on the horizon: violet fading up into the blue, then pink, coral, and a thin strip of gold
-        // along the horizon itself, dying away just below it into the snow.
-        {
-            const hz = gy - gry,
-                ag = bc.createLinearGradient(0, hz - 0.36 * h, 0, hz + 0.1 * h),
-                at = (y: number) => (y - (hz - 0.36 * h)) / (0.46 * h);
-            ag.addColorStop(0, 'rgba(120,90,170,0)');
-            ag.addColorStop(at(hz - 0.2 * h), 'rgba(140,96,160,0.16)');
-            ag.addColorStop(at(hz - 0.1 * h), 'rgba(196,110,140,0.26)');
-            ag.addColorStop(at(hz - 0.035 * h), 'rgba(222,130,110,0.34)');
-            ag.addColorStop(at(hz - 0.004 * h), 'rgba(236,166,96,0.4)');
-            ag.addColorStop(at(hz + 0.03 * h), 'rgba(200,140,130,0.2)');
-            ag.addColorStop(1, 'rgba(160,130,160,0)');
-            bc.fillStyle = ag;
-            bc.fillRect(0, hz - 0.36 * h, w, 0.46 * h);
-            // Strongest round the sun, spreading out along the horizon: gold, coral, rose, fading to violet.
-            const rx = 0.9 * w,
-                ry = 0.2 * h;
-            bc.save();
-            bc.translate(X(70), hz - 0.01 * h);
-            bc.scale(1, ry / rx);
-            const sg = bc.createRadialGradient(0, 0, 0, 0, 0, rx);
-            sg.addColorStop(0, 'rgba(255,196,110,0.6)');
-            sg.addColorStop(0.1, 'rgba(244,156,100,0.45)');
-            sg.addColorStop(0.3, 'rgba(214,118,128,0.26)');
-            sg.addColorStop(0.6, 'rgba(150,100,165,0.1)');
-            sg.addColorStop(1, 'rgba(120,90,170,0)');
-            bc.fillStyle = sg;
-            bc.fillRect(-rx, -rx, rx * 2, rx * 2);
-            bc.restore();
-        }
-
         const hzY = gy - gry,
             more = 0.9 * on('shooting') + 0.6 * on('aurora'),
             D = hzY / (2 * Math.tan(TOP_ALT / 2)),
@@ -194,7 +195,7 @@ export const midwinter: Scene = {
         haze.addColorStop(0.3, 'rgba(240,180,170,0.2)');
         haze.addColorStop(1, 'rgba(230,170,170,0)');
         bc.fillStyle = haze;
-        bc.fillRect(0, 0, w, h);
+        fillGlow(bc, world, mx, my, R * 5);
         const disc = bc.createRadialGradient(mx, my, 0, mx, my, R);
         disc.addColorStop(0, '#fff8ec');
         disc.addColorStop(0.75, '#ffd8b8');
@@ -215,7 +216,7 @@ export const midwinter: Scene = {
         halo.addColorStop(0, 'rgba(220,235,255,0.26)');
         halo.addColorStop(1, 'rgba(210,225,255,0)');
         bc.fillStyle = halo;
-        bc.fillRect(0, 0, w, h);
+        fillGlow(bc, world, scx, scy, SR);
 
         // The aurora (see aurora.ts): it fades in, brightens and quickens mid-event, and fades out.
         const st = own(world),
