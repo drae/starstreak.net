@@ -85,6 +85,8 @@ export const remembrance: Scene = {
     kind: 'occasion',
     calm: true,
     tint: ['#7f8b99', 0.5],
+    // The light low in the mist, just catching the edges that face it.
+    sunlight: { at: [397, 735], reach: 260, colour: '#fff3da', edges: 0.8, warmth: 0.25 },
     // (The field covers it.)
     turf: { base: '#7f8c66', blobs: ['#74815c', '#8a9670'], sway: 0 },
     daySky: [

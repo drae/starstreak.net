@@ -237,13 +237,10 @@ export const plantField = (world: World) => {
     state.set(world, { c: paintField(world, top, far), top, mist: paintMist(world), poppies, petals: [], next: 0 });
 };
 
-/** The field, behind the star, as it sways at a time (seconds: the scene's own, which can stand still). */
-export const drawField = (world: World, t: number) => {
-    const { bc: g, w, h } = world,
-        { c, top, poppies, mist } = state.get(world)!;
-    g.drawImage(c, 0, top, w, h - top);
-    // The stems all together, a row or two at a time so that nearer flowers stand in front of further ones.
+/** Poppies on their stems, from the back, as they sway at a time (seconds). */
+const swayPoppies = (g: CanvasRenderingContext2D, poppies: readonly Poppy[], t: number) => {
     g.save();
+    // The stems all together, a row or two at a time so that nearer flowers stand in front of further ones.
     g.lineCap = 'round';
     const tips = poppies.map((p) => {
         const wind = breeze(t, p.x),
@@ -272,6 +269,63 @@ export const drawField = (world: World, t: number) => {
             g.restore();
         });
     }
+    g.restore();
+};
+/** A few poppies like the field's, for another scene: each its foot (CSS px) and its size (star pixels). */
+export const makePoppies = ({ s, dpr }: World, at: readonly (readonly [x: number, y: number, size: number])[]) => {
+    const heads = REDS.flatMap((reds) => [0, 0.4, 0.7, 1].map((tip) => paintHead(48 * dpr, reds, tip))),
+        poppies = at
+            .map(([x, y, size]) => ({
+                x,
+                y,
+                size: size * s,
+                len: size * s * rand(1.3, 2.1),
+                lean: rand(-0.16, 0.16),
+                bend: rand(-1, 1),
+                ph: rand(0, 6.3),
+                head: pick(heads),
+            }))
+            .sort((a, b) => a.y - b.y),
+        // Grass about their feet.
+        blades = poppies.flatMap((p) =>
+            Array.from({ length: 7 }, () => ({
+                x: p.x + rand(-0.4, 0.4) * p.size,
+                y: p.y + rand(-1, 1.5),
+                tall: p.len * rand(0.3, 0.75),
+                lean: rand(-0.45, 0.45),
+                col: pick(GREENS),
+            })),
+        );
+    return (g: CanvasRenderingContext2D, t: number) => {
+        g.save();
+        g.lineCap = 'round';
+        // (Each one's shadow, falling as the memorial's does.)
+        g.fillStyle = 'rgba(48,40,66,0.2)';
+        poppies.forEach((p) => {
+            g.beginPath();
+            g.ellipse(p.x - p.size * 0.5, p.y + p.size * 0.12, p.size * 0.75, p.size * 0.15, -0.12, 0, Math.PI * 2);
+            g.fill();
+        });
+        blades.forEach((b) => {
+            const a = b.lean + (breeze(t, b.x) - 0.4) * 0.25;
+            g.strokeStyle = b.col;
+            g.lineWidth = 0.6 + s * 0.9;
+            g.beginPath();
+            g.moveTo(b.x, b.y);
+            g.quadraticCurveTo(b.x, b.y - b.tall * 0.6, b.x + Math.sin(a) * b.tall, b.y - Math.cos(a) * b.tall);
+            g.stroke();
+        });
+        g.restore();
+        swayPoppies(g, poppies, t);
+    };
+};
+
+/** The field, behind the star, as it sways at a time (seconds: the scene's own, which can stand still). */
+export const drawField = (world: World, t: number) => {
+    const { bc: g, w, h } = world,
+        { c, top, poppies, mist } = state.get(world)!;
+    g.drawImage(c, 0, top, w, h - top);
+    swayPoppies(g, poppies, t);
     // Mist lying along its far edge, thicker here and thinner there, drifting.
     g.globalAlpha = 1;
     g.drawImage(mist, -((t * 3) % w), top - 46, w * 2, 130);
