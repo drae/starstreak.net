@@ -24,7 +24,7 @@ export const kingsday: Scene = {
         [1, '#eceadd'],
     ],
     events: [{ id: 'redarrows', label: 'a flypast in red, white and blue', dur: 25 }],
-    when: 'On the site: the second Saturday in June',
+    when: '2nd Saturday in June',
     alt: 'The star over the red road of The Mall under a bright blue sky, big Union Flags hanging from white poles in a row down each side of it, away to the horizon; and now and then nine red jets come low over the end of the road, then fly over the star and away, trailing red, white and blue smoke that glows through its frosted glass',
     shows: (d) => d.getMonth() === 5 && d.getDay() === 6 && d.getDate() > 7 && d.getDate() < 15,
 

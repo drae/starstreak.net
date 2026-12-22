@@ -182,7 +182,7 @@ export const bonfire: Scene = {
         { id: 'wheel', label: 'Catherine wheel', dur: 7 },
         { id: 'finale', label: 'finale', dur: 6 },
     ],
-    when: 'On the site: 5 November',
+    when: '5th November',
     alt: 'The star at night, lit orange by a bonfire on its left with embers rising from it, a Catherine wheel on a post on its right, now and then spinning and throwing off sparks, and fireworks bursting behind, colouring the star as they go',
     shows: (d) => d.getMonth() === 10 && d.getDate() === 5,
 

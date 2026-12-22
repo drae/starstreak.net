@@ -31,7 +31,7 @@ export const independence: Scene = {
         grass: { n: 380, len: [12, 30], cols: ['#2f4422', '#3b5229', '#4a5c2e', '#5c6536'], wd: 1.2 },
     },
     events: [{ id: 'july4', label: 'fireworks, and the star in stars and stripes', dur: FLAG, move: 'stripes' }],
-    when: 'On the site: 4 July',
+    when: '4th July',
     alt: 'The star at dusk on a warm summer evening over long grass, fireflies blinking, and now and then fireworks bursting in red, white and blue as the star turns into the Stars and Stripes, its middle star blue with fifty white stars and its arms striped red and white, and ripples like a flag',
     shows: (d) => d.getMonth() === 6 && d.getDate() === 4,
 

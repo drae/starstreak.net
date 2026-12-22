@@ -25,7 +25,7 @@ export const stpatrick: Scene = {
     // (The sun is out of the picture: a rainbow is never on the same side as it.)
     sunlight: { at: [820, -60], reach: 520, colour: '#fff3c8', edges: 0.9, warmth: 0.5 },
     events: [{ id: 'rainbow', label: 'rainbow', dur: 13 }],
-    when: 'On the site: 17 March',
+    when: '17th March',
     alt: 'The star in spring sunshine above patches of shamrocks in the grass, a pot of gold standing among them, and now and then a rainbow that sweeps past the star, whose glass and edges catch its colours, and comes down in the gold, which lights up',
     shows: (d) => d.getMonth() === 2 && d.getDate() === 17,
 

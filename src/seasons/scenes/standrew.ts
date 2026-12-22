@@ -64,7 +64,7 @@ export const standrew: Scene = {
     ],
     sunlight: { at: SUN, reach: 400, colour: '#fff6e4', edges: 1, warmth: 0.5 },
     events: [{ id: 'saltire', label: 'saltire in the sky', dur: 16 }],
-    when: 'On the site: 30 November',
+    when: '30th November',
     alt: 'The star under a deep blue sky, a small pale sun low on the right catching its edges, tall thistles in drifts in the grass below, and two jets crossing high above whose white contrails draw a saltire across the blue',
     shows: (d) => d.getMonth() === 10 && d.getDate() === 30,
 

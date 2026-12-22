@@ -29,7 +29,7 @@ export const ukraine: Scene = {
     ],
     skyline: 0.6,
     events: [{ id: 'rolling', label: 'a breeze through the sunflowers', dur: 14 }],
-    when: 'On the site: 24 August',
+    when: '24th August',
     alt: 'The star above a patch of tall sunflowers at sunset, the sky soft blue above and gold below, two big blue and yellow flags of Ukraine flying from poles among them on the left, one of them behind the star, and now and then a breeze that rolls across them in waves',
     shows: (d) => d.getMonth() === 7 && d.getDate() === 24,
 

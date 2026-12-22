@@ -96,7 +96,7 @@ export const remembrance: Scene = {
         [1, '#d9d6cc'],
     ],
     events: [{ id: 'petals', label: 'falling petals', dur: 26 }],
-    when: 'On the site: 11 November and Remembrance Sunday',
+    when: '11th November and Remembrance Sunday',
     alt: "The star, its colours muted, above a misty field of poppies that sway a little under a quiet grey sky, and now and then poppy petals drifting slowly down; at eleven o'clock it all falls still for two minutes",
     shows: isTheDay,
     // (From early enough that whatever is playing is over by eleven, until all moves again.)

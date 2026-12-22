@@ -34,7 +34,7 @@ export const anzac: Scene = {
         [1, '#e3c6b0'],
     ],
     events: [{ id: 'dawn', label: 'first light', dur: 24 }],
-    when: 'On the site: 25 April',
+    when: '25th April',
     alt: "The star, its colours muted, at dawn over the edge of a quiet sea, where a low granite cenotaph stands on the sand with a large wreath of poppies on its step between an Australian soldier's slouch hat and a New Zealander's lemon squeezer, and small poppies growing round it, and now and then the light growing",
     shows: (d) => d.getMonth() === 3 && d.getDate() === 25,
 

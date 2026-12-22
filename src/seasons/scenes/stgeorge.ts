@@ -107,7 +107,7 @@ export const stgeorge: Scene = {
         [1, '#edf0e4'],
     ],
     events: [{ id: 'petals', label: 'breeze', dur: 9 }],
-    when: 'On the site: 23 April',
+    when: '23rd April',
     alt: "St George's red cross on ivory, flying from spears in the golden mist of early morning: a long pennant either side of the star, and two shorter, swallow-tailed banners behind the left one, smaller and paler; a clump of red rose bushes on the grass on the left and one bush on the right, the low sun catching the edges of the star, rose petals coming down on it, and now and then a strong breeze that streams the banners out and carries petals away",
     shows: (d) => d.getMonth() === 3 && d.getDate() === 23,
     // (About where the sun is in the mist.)

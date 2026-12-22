@@ -91,7 +91,7 @@ export const spring: Scene = {
     daySky: SPRING_SKY,
     sunlight: { at: SUN, reach: 360, colour: '#fff8dc', edges: 0.85, warmth: 0.4 },
     events: [{ id: 'shower', label: 'rain cloud', dur: 14 }],
-    when: 'On the site: March to May',
+    when: 'March–May',
     alt: 'The star in soft spring sunshine above daffodils, tulips and crocuses in drifts in the grass, blossom coming down on it, and a cloud that gathers over it and rains gently, the drops running down the paint and a few more flowers coming up after',
     shows: (d) => d.getMonth() >= 2 && d.getMonth() <= 4,
 

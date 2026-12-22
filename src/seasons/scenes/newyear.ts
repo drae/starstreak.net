@@ -96,7 +96,7 @@ export const newyear: Scene = {
     lampLit: 0.55,
     rime: 0.5,
     events: [{ id: 'message', label: 'firework message', dur: 8.5 }],
-    when: 'On the site: 31 December and 1 January',
+    when: '31st December–1st January',
     alt: 'The star at night, a little frost on its glass, over snowy ground, where a snowman in a party hat stands by a snowdrift and a little tree with a single bauble, with fireworks bursting into the digits of the new year in an arc over its top, lighting the star and the snow in their colours',
     shows: (d) => (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1),
 

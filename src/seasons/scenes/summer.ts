@@ -95,7 +95,7 @@ export const summer: Scene = {
     // (From where the sun is.)
     sunlight: { at: SUN, reach: 380, colour: '#fff0bd', edges: 1, warmth: 0.6 },
     events: [{ id: 'butterfly', label: 'butterflies', dur: 12 }],
-    when: 'On the site: June to August',
+    when: 'June–August',
     alt: 'The star under a summer sky with the sun at the top right, its light catching the edges of the star, wild flowers in drifts in the long grass below, swaying in a breeze, bees visiting them, petals coming down on the star, and now and then butterflies',
     shows: (d) => d.getMonth() >= 5 && d.getMonth() <= 7,
 

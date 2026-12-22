@@ -10,7 +10,7 @@ import { MOVE_LABELS, STAR_RUN } from '../seasons/star/moves/index.ts';
 
 // Through the year, from New Year to Christmas.
 const looks = YEAR_ORDER.map((id) => [id, SCENES[id]] as const);
-const scenes = looks.map(([id, l]) => ({ id, label: l.label }));
+const scenes = looks.map(([id, l]) => ({ id, label: l.label, when: l.when }));
 // Each scene's events one after another (round and round), and the star's own moves.
 const moments = [
     { id: 'run:star', ...runLabel('star') },
@@ -50,8 +50,9 @@ const moments = [
             </button>
             <h4>Scenes</h4>
             {scenes.map((s) => (
-                <button type="button" data-select={s.id} aria-pressed="false">
+                <button type="button" data-select={s.id} data-label={s.label} aria-pressed="false">
                     {s.label}
+                    <span class="sub">{s.when}</span>
                 </button>
             ))}
             <h4>Events</h4>

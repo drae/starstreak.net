@@ -158,7 +158,7 @@ export const christmas: Scene = {
     // (More from the side than most: it gives the presents a bright side and a dark one.)
     keyFrom: [-900, 620, 420],
     events: [{ id: 'sleigh', label: 'sleigh', dur: 7.5 }, blizzard],
-    when: 'On the site: 1 to 26 December; the presents are gone on Boxing Day',
+    when: '1st–26th December',
     alt: 'The star in the snow under a pale sun, frost on its glass and fairy lights wound round its arms, colouring the glass about them, with presents and a little tree with one red bauble on the snowy ground below, and a sleigh flying past behind it',
     shows: (d) => d.getMonth() === 11 && d.getDate() <= 26,
 

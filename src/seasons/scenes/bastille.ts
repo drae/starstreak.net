@@ -20,7 +20,7 @@ export const bastille: Scene = {
         [1, '#e9ecdf'],
     ],
     events: [{ id: 'flypast', label: 'blue, white and red smoke', dur: 25 }],
-    when: 'On the site: 14 July',
+    when: '14th July',
     alt: 'The star under a bright blue sky over rows of lavender, and now and then three jets that come low over the horizon from far off, then fly over the left arm of the star, its tip and its right arm, trailing blue, white and red smoke',
     shows: (d) => d.getMonth() === 6 && d.getDate() === 14,
 

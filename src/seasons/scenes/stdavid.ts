@@ -116,7 +116,7 @@ export const stdavid: Scene = {
     daySky: SPRING_SKY,
     sunlight: { at: SUN, reach: 380, colour: '#ffeec0', edges: 0.95, warmth: 0.5 },
     events: [{ id: 'dragon', label: 'dragon', dur: 11.5 }],
-    when: 'On the site: 1 March',
+    when: '1st March',
     alt: 'The star in low early sunshine above a drift of daffodils and a row of leeks in the grass, and a red Welsh dragon flying past behind it',
     shows: (d) => d.getMonth() === 2 && d.getDate() === 1,
 

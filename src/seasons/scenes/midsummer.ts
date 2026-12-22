@@ -77,7 +77,7 @@ export const midsummer: Scene = {
     ],
     sunlight: { at: SUN, reach: 420, colour: '#ffd9a0', edges: 1, warmth: 0.7 },
     events: [{ id: 'seeds', label: 'dandelion seeds', dur: 12 }],
-    when: 'On the site: 21 June, the longest day',
+    when: '21st June',
     alt: 'The star in the low gold light of a midsummer evening, the sun catching its edges from below, ox-eye daisies and dandelion clocks in drifts in the long grass, fireflies blinking, and now and then a breeze that lifts the seeds off the clocks and floats them away',
     shows: (d) => d.getMonth() === 5 && d.getDate() === 21,
 

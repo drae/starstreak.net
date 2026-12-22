@@ -29,7 +29,7 @@ export const canada: Scene = {
     ],
     // (Short, so it is the star only a little longer than the leaf.)
     gap: [4, 6],
-    when: 'On the site: 1 July',
+    when: '1st July',
     alt: 'A big red maple leaf at first light over a small still lake with pines at its edge, which bursts into dozens of small ones that flutter down onto the water, leaving the star in its place; a canoe paddles by, and after a while the star pops into the leaf again',
     shows: (d) => d.getMonth() === 6 && d.getDate() === 1,
 

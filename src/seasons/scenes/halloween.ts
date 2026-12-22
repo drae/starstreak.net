@@ -332,7 +332,7 @@ export const halloween: Scene = {
     nightLight: { sky: '#7a72c4', ground: '#8a4a20', key: '#ffeccb', env: 0.6, dim: 0.3 },
     propsOver: true,
     events: [{ id: 'witch', label: 'witch on a broom', dur: 8.5 }],
-    when: 'On the site: 31 October',
+    when: '31st October',
     alt: 'The star at dusk under a moon and wispy clouds, its edges silvered by it and its feet lit orange by the carved pumpkins glowing in the grass, with bats about and a witch flying past on a broom, behind the star and across the moon',
     shows: (d) => d.getMonth() === 9 && d.getDate() === 31,
     nightSky: [

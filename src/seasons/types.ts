@@ -95,7 +95,8 @@ export interface Scene {
     /** Its events, played in turn, and how long it rests between them (seconds, from, to: 13 to 20 if left out). */
     events: readonly SceneEvent[];
     gap?: readonly [number, number];
-    /** When it shows on the site, in words, and a description of it for screen readers. */
+    /** When it shows on the site, in a few words for the menu (shows, below, has the exact hours and what gives way to what), and a
+     * description of it for screen readers. */
     when: string;
     alt: string;
     /** Whether it is this scene's day (scenes are asked in DATE_ORDER, and the first to say yes shows). */

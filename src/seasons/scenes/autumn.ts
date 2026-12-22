@@ -62,7 +62,7 @@ export const autumn: Scene = {
     ],
     sunlight: { at: SUN, reach: 420, colour: '#ffd48a', edges: 1, warmth: 0.8 },
     events: [{ id: 'gust', label: 'gust', dur: 5.5 }],
-    when: 'On the site: September to November',
+    when: 'September–November',
     alt: 'The star with a low amber sun behind it catching its edges, leaves falling on it and on the grass below, where the last flowers stand in drifts, and gusts that blow the leaves off and ripple the paint',
     shows: (d) => d.getMonth() >= 8 && d.getMonth() <= 10,
 

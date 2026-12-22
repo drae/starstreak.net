@@ -53,7 +53,7 @@ export const easter: Scene = {
     keyFrom: [-900, 420, 520],
     propsOver: true,
     events: [{ id: 'wobble', label: 'egg wobble', dur: WOBBLING }],
-    when: 'On the site: Good Friday to Easter Monday, worked out each year',
+    when: 'Good Friday–Easter Monday',
     alt: 'The star early on a spring morning, a low sun behind it catching its edges, daffodils, tulips and crocuses on either side, and painted eggs lying in the grass that now and then wobble, one after another',
     shows: (d) => {
         // Good Friday to Easter Monday.
