@@ -362,7 +362,10 @@ export class Seasons {
                 rise = seq.rise(now),
                 { scene } = world;
             // The splatter's data, fetched once the page has settled, before the still star stops drawing.
-            if (t > 3 && !move) moves.splat.load();
+            if (t > 3 && !move) {
+                moves.splat.load();
+                moves.pool.load();
+            }
             // The star alone and still: the scene's layers are hidden and the star doesn't move, so draw nothing.
             const idle = seq.still(now);
             if (idle && idleDrawn) return;

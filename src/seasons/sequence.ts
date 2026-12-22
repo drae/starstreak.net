@@ -3,7 +3,7 @@
 import { rand } from '../lib/util.ts';
 import { SEQ } from './config.ts';
 import { EVENTS, SCENES, lookFor } from './scenes/index.ts';
-import { ALONE_ONLY, STAR_RUN } from './star/moves/index.ts';
+import { ALONE_ONLY, NO_SCENE, STAR_RUN } from './star/moves/index.ts';
 import type { MoveName } from './star/moves/index.ts';
 import { LOOP } from './star/pieces.ts';
 
@@ -89,6 +89,8 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         return { look: of(m) };
     };
 
+    /** A move that needs the star alone is asked for, or playing. */
+    const solo = () => NO_SCENE.includes(asked ?? move?.name ?? '');
     /** Something is playing on the star: an event, a move, the rise, or the shudder after a blizzard (pending or running). */
     const busy = (now: number) => ev !== null || move !== null || riseAt !== null || secs(now) < shakeAt + 1.9;
 
@@ -167,7 +169,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
             if (phase === 'alone' && (move || riseAt !== null)) aloneMoved = true;
             if (newMode !== mode) change(newMode, now);
             const W = want(),
-                here = W.look === look;
+                here = W.look === look && !solo();
             // (After a stall it carries on from where it was, rather than jumping.)
             const dt = Math.min(0.05, (now - (last ?? now)) / 1000);
             last = now;
@@ -176,7 +178,8 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
             };
             if (phase === 'alone') {
                 pres = 0;
-                if (!W.cycle || (now >= phaseEnd && aloneMoved && settled)) {
+                if (solo()) phaseEnd = now;
+                else if (!W.cycle || (now >= phaseEnd && aloneMoved && settled)) {
                     // The date's scene, checked as it's chosen: so a page left open moves on (to Midwinter at 2pm on the
                     // 21st, say) at the next change of scene, without a reload.
                     if ((mode || 'auto') === 'auto') W.look = autoLook = lookFor(new Date());
@@ -186,7 +189,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                     }
                 }
             } else if (phase === 'in') {
-                if (!W.look) phase = 'out';
+                if (!W.look || solo()) phase = 'out';
                 else if (!here) {
                     phase = 'alone';
                     phaseEnd = now;

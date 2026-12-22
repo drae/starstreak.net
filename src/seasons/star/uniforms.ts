@@ -16,6 +16,10 @@ export const makeUniforms = () => ({
     uTide: { value: 1e4 },
     uSlosh: { value: 0 },
     uTilt: { value: 0 },
+    // Nothing of the star shows below this height (world y).
+    uFloor: { value: -1e5 },
+    // How much of the star shows (0 to 1).
+    uShow: { value: 1 },
     uSpHide: { value: 2 },
     uWipe: { value: 2 },
     // The spotlight: how dark the star is outside it, where it is and how wide (x, y, radius), and how bright.

@@ -10,6 +10,7 @@ import { dolly } from './dolly.ts';
 import { explode } from './explode.ts';
 import { flip } from './flip.ts';
 import { glint } from './glint.ts';
+import { pool } from './pool.ts';
 import { ripple } from './ripple.ts';
 import { spin } from './spin.ts';
 import { splat } from './splat.ts';
@@ -36,11 +37,15 @@ export const makeMoves = (panes: readonly Pane[], picture: Picture, U: StarUnifo
     arc: arc(picture, U, root),
     constellation: constellation(panes, picture, U, root),
     splat: splat(picture, U, root),
+    pool: pool(picture, U, root),
     spotlight: spotlight(panes, U),
 });
 
 /** Those that only play with no scene showing: the empty glass, the night sky and the dark ignore a scene's light. */
-export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat', 'spotlight'];
+export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat', 'pool', 'spotlight'];
+
+/** And those that never play over a scene: asked for on one, it goes first, and comes back after. */
+export const NO_SCENE: readonly string[] = ['pool'];
 
 /** Their names in the menu. */
 export const MOVE_LABELS: Readonly<Record<MoveName | 'relief', string>> = {
@@ -56,6 +61,7 @@ export const MOVE_LABELS: Readonly<Record<MoveName | 'relief', string>> = {
     tide: 'Drain and fill',
     constellation: 'Constellation',
     splat: 'Splatter',
+    pool: 'Out of the paint',
     spotlight: 'Spotlight',
     explode: 'Come apart',
     relief: 'Rise',
@@ -75,6 +81,7 @@ export const STAR_RUN: readonly (MoveName | 'relief')[] = [
     'tide',
     'constellation',
     'splat',
+    'pool',
     'spotlight',
     'explode',
     'relief',

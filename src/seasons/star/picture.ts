@@ -54,5 +54,5 @@ export const readPicture = (img: HTMLImageElement) => {
                 topY = y;
                 break find;
             }
-    return { px, piece, paint, cover, rim, painted, pieceAt, topY };
+    return { img, px, piece, paint, cover, rim, painted, pieceAt, topY };
 };

@@ -115,7 +115,6 @@ export const makePoser = ({ panes, root, scene, hemi, key, rim, U, moves }: Star
         // While raised, a slow turn and lean.
         root.rotation.y = raised * Math.sin(ms * 0.00045) * 0.38;
         root.rotation.x = raised * (Math.sin(ms * 0.0003) * 0.18 - 0.08);
-        if (m) playing?.turn?.(root, m);
         const push =
                 70 * gust * (1 + 0.18 * Math.sin(t * 6.1) * Math.sin(t * 2.3)) -
                 8 * gust * Math.max(0, Math.sin(t * 3.7)),
@@ -124,7 +123,9 @@ export const makePoser = ({ panes, root, scene, hemi, key, rim, U, moves }: Star
         shove += shoveV * step;
         root.rotation.z = -0.012 * gust - 0.00025 * shoveV + pose.rock;
         root.position.x = shove;
+        root.position.y = 0;
         root.position.z = pose.near;
+        if (m) playing?.turn?.(root, m);
         root.updateMatrixWorld(true);
 
         U.uTime.value = t;

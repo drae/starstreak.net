@@ -23,6 +23,8 @@ uniform float uLayer;
 uniform float uTide;
 uniform float uSlosh;
 uniform float uTilt;
+uniform float uFloor;
+uniform float uShow;
 uniform float uSpHide;
 uniform float uWipe;
 uniform sampler2D uSpT;
@@ -32,6 +34,7 @@ uniform float uSpotA;
 varying vec2 vSP;
 `;
 export const TIDE = `
+if (vTW.y < uFloor) discard;
 if (uSpHide < 1.5) {
   // The splatter: the map holds when (0 to 1) each spot is painted (red) and when the wipe reaches it (green). While
   // wiping (uWipe 0 to 1, uSpHide below 0) paint the wipe has passed is gone but for a faint smear at its edge;
@@ -67,6 +70,7 @@ if (uDark > 0.0) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.10, 0.13, 0.22) + vec3(0.012, 0.02, 0.05), dk);
   if (uLayer < 0.5) gl_FragColor.a = mix(gl_FragColor.a, max(gl_FragColor.a, 0.94 * smoothstep(0.0, 0.14, gl_FragColor.a)), dk);
 }
+gl_FragColor.a *= uShow;
 `;
 export const RIPFN = `
 vec3 ripH(vec2 p) {
