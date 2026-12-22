@@ -3,7 +3,7 @@
 import { rand } from '../lib/util.ts';
 import { SEQ } from './config.ts';
 import { EVENTS, SCENES, lookFor } from './scenes/index.ts';
-import { ALONE_ONLY, NO_SCENE, STAR_RUN } from './star/moves/index.ts';
+import { ALONE_ONLY, CALM, NO_SCENE, STAR_RUN } from './star/moves/index.ts';
 import type { MoveName } from './star/moves/index.ts';
 import { LOOP } from './star/pieces.ts';
 
@@ -89,6 +89,11 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         return { look: of(m) };
     };
 
+    /** The scene asked for is hushed now: it comes in, if it isn't, and stays, and nothing starts by itself (see types.ts). */
+    const hushed = () => {
+        const { look: id } = want();
+        return id !== null && (SCENES[id].hush?.(new Date()) ?? false);
+    };
     /** A move that needs the star alone is asked for, or playing. */
     const solo = () => NO_SCENE.includes(asked ?? move?.name ?? '');
     /** Something is playing on the star: an event, a move, the rise, or the shudder after a blizzard (pending or running). */
@@ -179,7 +184,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
             if (phase === 'alone') {
                 pres = 0;
                 if (solo()) phaseEnd = now;
-                else if (!W.cycle || (now >= phaseEnd && aloneMoved && settled)) {
+                else if (!W.cycle || (settled && ((now >= phaseEnd && aloneMoved) || hushed()))) {
                     // The date's scene, checked as it's chosen: so a page left open moves on (to Midwinter at 2pm on the
                     // 21st, say) at the next change of scene, without a reload.
                     if ((mode || 'auto') === 'auto') W.look = autoLook = lookFor(new Date());
@@ -206,7 +211,11 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 pres = 1;
                 if (!here) phase = 'out';
                 // (Not while anything is playing, the shake after a blizzard included: it waits for all to finish and settle.)
-                else if (W.cycle && now >= phaseEnd) {
+                // (After a hush it stays as long again.)
+                else if (hushed()) {
+                    roundEnd = null;
+                    phaseEnd = now + (W.tour ? SEQ.TOUR_HOLD : SEQ.HOLD) * 1000;
+                } else if (W.cycle && now >= phaseEnd) {
                     roundEnd ??= evCount + (W.tour ? 0 : SCENES[look!].events.length);
                     if (evCount >= roundEnd && settled) phase = 'out';
                 }
@@ -270,7 +279,9 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 ev = null;
                 nextEv = t + rand(13, 20);
             }
-            if (run) {
+            if (hushed()) {
+                // (Nothing begins.)
+            } else if (run) {
                 if (free() && t >= runNext) {
                     if (run !== 'star' && phase === 'hold') runNext = t + startEvent(t).dur + 3;
                     else if (run === 'star' && pres === 0) {
@@ -289,7 +300,10 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                     (phase === 'hold' || (phase === 'alone' && pres === 0))
                 ) {
                     const names = ([...Object.keys(moves), 'relief'] as (MoveName | 'relief')[]).filter(
-                        (m) => m !== lastMove && (pres === 0 || !ALONE_ONLY.includes(m)),
+                        (m) =>
+                            m !== lastMove &&
+                            (pres === 0 || !ALONE_ONLY.includes(m)) &&
+                            (!SCENES[chosen].calm || CALM.includes(m)),
                     );
                     lastMove = names[Math.floor(Math.random() * names.length)];
                     startMove(lastMove, now);

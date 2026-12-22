@@ -15,6 +15,7 @@ import { standrew } from './standrew.ts';
 import { midwinter } from './midwinter.ts';
 import { halloween } from './halloween.ts';
 import { bonfire } from './bonfire.ts';
+import { remembrance } from './remembrance.ts';
 import type { Scene, SceneEvent } from '../types.ts';
 
 /** All the scenes; a tour visits them in this order. */
@@ -34,6 +35,7 @@ export const SCENES: Record<string, Scene> = {
     midwinter,
     halloween,
     bonfire,
+    remembrance,
 };
 
 /** The order the scenes are asked whether it is their day: special days before the seasons they fall in. */
@@ -46,6 +48,7 @@ const DATE_ORDER = [
     'halloween',
     'midsummer',
     'bonfire',
+    'remembrance',
     'standrew',
     'midwinter',
     'christmas',
@@ -69,6 +72,7 @@ export const YEAR_ORDER = [
     'autumn',
     'halloween',
     'bonfire',
+    'remembrance',
     'standrew',
     'christmas',
     'midwinter',

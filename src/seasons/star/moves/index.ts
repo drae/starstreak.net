@@ -46,6 +46,9 @@ export const makeMoves = (panes: readonly Pane[], picture: Picture, U: StarUnifo
 /** Those that only play with no scene showing: the empty glass, the night sky and the dark ignore a scene's light. */
 export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat', 'pool', 'spotlight', 'lantern'];
 
+/** The gentle ones: all that a calm scene has the star play of its own accord. */
+export const CALM: readonly string[] = ['breathe', 'tilt'];
+
 /** And those that never play over a scene: asked for on one, it goes first, and comes back after. */
 export const NO_SCENE: readonly string[] = ['pool', 'lantern'];
 

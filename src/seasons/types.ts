@@ -52,6 +52,10 @@ export interface Scene {
     tint?: readonly [string, number];
     /** Set at night: a dark sky, the star glowing. */
     night?: boolean;
+    /** Set for a quiet scene: left to itself the star only stirs (CALM: see star/moves/index.ts), during it and between showings. */
+    calm?: boolean;
+    /** Whether it is hushed at this time: it stays on show, and nothing starts of its own accord. */
+    hush?(d: Date): boolean;
     /** Set if it draws its own stars at night, not the engine's scattered ones. */
     ownStars?: boolean;
     /** Its ground. */
