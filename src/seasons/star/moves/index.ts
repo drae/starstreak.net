@@ -3,6 +3,7 @@ import type { Group } from 'three';
 import type { Pane } from '../panes.ts';
 import type { Picture } from '../picture.ts';
 import type { StarUniforms } from '../uniforms.ts';
+import { arc } from './arc.ts';
 import { breathe } from './breathe.ts';
 import { constellation } from './constellation.ts';
 import { dolly } from './dolly.ts';
@@ -31,6 +32,7 @@ export const makeMoves = (panes: readonly Pane[], picture: Picture, U: StarUnifo
     dolly: dolly(),
     explode: explode(),
     tide: tide(U),
+    arc: arc(picture, U, root),
     constellation: constellation(panes, picture, U, root),
     splat: splat(picture, U, root),
 });
@@ -48,6 +50,7 @@ export const STAR_RUN: readonly (MoveName | 'relief')[] = [
     'spin',
     'dolly',
     'glint',
+    'arc',
     'tide',
     'constellation',
     'splat',
