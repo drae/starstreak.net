@@ -385,7 +385,7 @@ const makeSnowman = (party: boolean) => {
         grp.scale.setScalar(1.22);
         return { snowman: grp, tail, snow, shadow };
     }
-    // The top hat, tipped back and to one side.
+    // The top hat, pulled down over the top of his head, tipped a little forward and to one side.
     const felt = std(0x1c1c22, { roughness: 0.75 });
     const hat = new Group();
     const brim = new Mesh(new CylinderGeometry(29, 29, 3, 32), felt);
@@ -403,8 +403,8 @@ const makeSnowman = (party: boolean) => {
     onBrim.scale.z = 0.8;
     onBrim.position.y = 1.4;
     hat.add(brim, crown, band, onCrown, onBrim);
-    hat.position.set(2, r3 * 0.82, -2);
-    hat.rotation.set(-0.14, 0.3, 0.16);
+    hat.position.set(1, r3 * 0.76, 0);
+    hat.rotation.set(0.03, 0.3, 0.08);
     head.add(hat);
     grp.scale.setScalar(1.22);
     return { snowman: grp, tail, snow, shadow };
