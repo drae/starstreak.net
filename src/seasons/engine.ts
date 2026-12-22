@@ -365,6 +365,7 @@ export class Seasons {
             if (t > 3 && !move) {
                 moves.splat.load();
                 moves.pool.load();
+                moves.lantern.load();
             }
             // The star alone and still: the scene's layers are hidden and the star doesn't move, so draw nothing.
             const idle = seq.still(now);
