@@ -3,7 +3,7 @@
 import { rand } from '../lib/util.ts';
 import { SEQ } from './config.ts';
 import { EVENTS, SCENES, lookFor } from './scenes/index.ts';
-import { ALONE_ONLY, CALM, NO_SCENE, STAR_RUN } from './star/moves/index.ts';
+import { ALONE_ONLY, CALM, NO_SCENE, SCENE_ONLY, STAR_RUN } from './star/moves/index.ts';
 import type { MoveName } from './star/moves/index.ts';
 import { LOOP } from './star/pieces.ts';
 
@@ -63,6 +63,8 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         nextEv = 0,
         evCount = 0,
         pending: string | null = null;
+    // The scene is coming in, and hasn't yet played the event it opens with (if it has one).
+    let opening = false;
     // The star's move playing, when the next is due, and the last one it chose; when its rise began (ms).
     let move: Playing<MoveName> | null = null,
         nextMove = 20,
@@ -103,7 +105,9 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
     const change = (to: string, now: number) => {
         const first = mode === null;
         mode = to;
-        runAt = runNext = evCount = 0;
+        runAt = runNext = 0;
+        // (Its first event is playing already: the second is next.)
+        evCount = look && ev?.name === SCENES[look].events[0]?.id ? 1 : 0;
         aloneMoved = true;
         const W = want();
         // (In place of any chosen before that hasn't played yet.)
@@ -118,8 +122,12 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
 
     const startEvent = (t: number) => {
         const { events } = SCENES[look!],
-            { id, dur } = events[evCount++ % events.length];
+            { id, dur, move: along } = events[evCount++ % events.length];
         ev = { name: id, start: t, dur };
+        if (along) {
+            riseAt = null;
+            move = { name: along, start: t, dur: moves[along].dur };
+        }
         onEvent();
         return ev;
     };
@@ -191,6 +199,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                     if (W.look) {
                         if (W.look !== chosen) onLook((chosen = W.look));
                         phase = 'in';
+                        opening = true;
                     }
                 }
             } else if (phase === 'in') {
@@ -224,6 +233,8 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 fade(-1, again ? SEQ.FADE : SEQ.CHANGE);
                 if (pres <= 0) {
                     phase = 'alone';
+                    // (A move that is one of the scene's events goes with it.)
+                    if (move && (SCENE_ONLY as readonly string[]).includes(move.name)) ev = move = null;
                     if (W.tour) tourAt++;
                     phaseEnd = now + (again ? (W.tour ? SEQ.TOUR_ALONE : SEQ.ALONE) * 1000 : 0);
                     // Between showings (not touring) the star plays a move of its own soon after the scene has gone.
@@ -261,6 +272,15 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 runNext = t + (asked === 'relief' ? LOOP / 1000 + 2 : moves[asked].dur + 4);
                 asked = null;
             }
+            if (opening && pres > 0 && !hushed()) {
+                opening = false;
+                const [first] = SCENES[look!].events;
+                if (first?.opens && !asked && (!pending || pending === first.id)) {
+                    pending = null;
+                    evCount = 0;
+                    runNext = t + startEvent(t).dur + 3;
+                }
+            }
             if (pending === 'relief') {
                 pending = null;
                 riseAt ??= now;
@@ -277,7 +297,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 if (EVENTS[ev.name].shakes) shakeAt = t + 0.8;
                 onEventEnd();
                 ev = null;
-                nextEv = t + rand(13, 20);
+                nextEv = t + rand(...(SCENES[look!].gap ?? [13, 20]));
             }
             if (hushed()) {
                 // (Nothing begins.)
@@ -302,6 +322,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                     const names = ([...Object.keys(moves), 'relief'] as (MoveName | 'relief')[]).filter(
                         (m) =>
                             m !== lastMove &&
+                            !(SCENE_ONLY as readonly string[]).includes(m) &&
                             (pres === 0 || !ALONE_ONLY.includes(m)) &&
                             (!SCENES[chosen].calm || CALM.includes(m)),
                     );
