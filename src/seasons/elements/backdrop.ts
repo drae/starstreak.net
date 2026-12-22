@@ -34,7 +34,7 @@ export function layBackdrop(world: World, scene: Scene, stops: Stops) {
         c.height = height;
         const g = c.getContext('2d', { alpha: false })!;
         g.scale(dpr, dpr);
-        paintSky(g, world, stops, stops === scene.daySky ? scene.skyline : undefined);
+        paintSky(g, world, stops, scene.skyline);
         scene.stillSky?.(g, world);
         state.set(world, (kept = { c, scene }));
     }

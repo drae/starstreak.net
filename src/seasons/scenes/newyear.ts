@@ -83,10 +83,14 @@ export const newyear: Scene = {
     // A clear cold night, paler low down over the snow, which is blue in it; the fireworks bring the colour.
     nightSky: [
         [0, '#060a20'],
-        [0.4, '#0d1638'],
-        [0.72, '#1c2a5c'],
+        [0.35, '#0d1638'],
+        [0.58, '#1f2b60'],
+        [0.7, '#3d4684'],
+        [0.76, '#56558f'],
+        [0.84, '#34407a'],
         [1, '#26356c'],
     ],
+    skyline: 0.76,
     snowShade: '#97a5d2',
     nightLight: { sky: '#8d9cd6', ground: '#6272ac', key: '#b9c8ff', env: 0.5, dim: 0.62 },
     lampLit: 0.55,

@@ -157,6 +157,16 @@ export const bonfire: Scene = {
     label: 'Bonfire Night',
     kind: 'occasion',
     night: true,
+    // (The last of the light, through everyone's smoke.)
+    nightSky: [
+        [0, '#050a1e'],
+        [0.4, '#0e1836'],
+        [0.6, '#262a50'],
+        [0.76, '#574459'],
+        [0.85, '#32314f'],
+        [1, '#1b2647'],
+    ],
+    skyline: 0.76,
     turf: {
         base: '#3e352a',
         blobs: ['#2d271f', '#4b4033', '#352d24'],

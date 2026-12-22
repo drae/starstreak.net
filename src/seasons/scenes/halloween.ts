@@ -337,9 +337,13 @@ export const halloween: Scene = {
     shows: (d) => d.getMonth() === 9 && d.getDate() === 31,
     nightSky: [
         [0, '#16113a'],
-        [0.6, '#2a2150'],
-        [1, '#3d2e62'],
+        [0.42, '#2a2150'],
+        [0.62, '#4b2f66'],
+        [0.76, '#83476c'],
+        [0.85, '#533463'],
+        [1, '#372a5a'],
     ],
+    skyline: 0.76,
 
     init(world) {
         const { w, H0, dpr } = world;

@@ -46,7 +46,7 @@ export const makeSkies = ({ w, h }: World) => {
             if (night > 0.01 && !dayIn) {
                 bc.save();
                 bc.globalAlpha = night;
-                if (!nightIn) paintSky(bc, world, nightStops);
+                if (!nightIn) paintSky(bc, world, nightStops, scene.night ? scene.skyline : undefined);
                 bc.fillStyle = '#fff';
                 // (Unless the scene draws its own.)
                 if (!scene.ownStars)

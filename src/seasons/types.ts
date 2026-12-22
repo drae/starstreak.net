@@ -90,7 +90,7 @@ export interface Scene {
     turf: Turf;
     /** The daytime sky's gradient, top to bottom: [stop, colour]. */
     daySky?: readonly (readonly [number, string])[];
-    /** Which of its stops is at the horizon, the land's far edge (left out, the stops are of the page's height). */
+    /** Which of its sky's stops (day or night) is at the horizon, the land's far edge (left out: they are of the page's height). */
     skyline?: number;
     /** Its events, played in turn, and how long it rests between them (seconds, from, to: 13 to 20 if left out). */
     events: readonly SceneEvent[];
