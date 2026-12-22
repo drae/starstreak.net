@@ -21,14 +21,14 @@
         "d3-ease": "3.0.2",
         "d3-interpolate": "3.0.2",
         "date-easter": "1.1.0",
-        "three": "0.187.0"
+        "three": "0.188.0"
     },
     "devDependencies": {
         "@astrojs/check": "^0.9.12",
         "@eslint/js": "^10.0.1",
         "@types/d3-ease": "3.0.2",
         "@types/d3-interpolate": "3.0.4",
-        "@types/three": "0.187.0",
+        "@types/three": "0.188.0",
         "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "eslint-plugin-astro": "^3.2.3",
