@@ -1,16 +1,22 @@
-// Halloween: dusk under a big moon and wispy clouds, bats, glowing pumpkins in the grass, and a witch flying past.
-import { rand, clamp01, easeOutBack } from '../../lib/util.ts';
+// Halloween: dusk under a big moon and wispy clouds, bats, carved pumpkins glowing in the grass, and a witch flying past. The candles,
+// the moon and the witch's trail light the star.
+import { rand, smooth } from '../../lib/util.ts';
+import { fillGlow } from '../elements/backdrop.ts';
+import { candlesOnGrass, patchLight, pumpkinShadows, standPumpkins } from '../elements/pumpkins.ts';
+import { SH, SW } from '../star/pieces.ts';
 import type { Scene } from '../types.ts';
 import type { World } from '../world.ts';
 
+/** A bat: how far through its beat its wings are, and its own offset; and its size (star pixels). */
 interface Bat {
     x: number;
     y: number;
     vx: number;
     vy: number;
     r: number;
+    beat: number;
     ph: number;
-    /** The smaller, further bats fly behind the star. */
+    /** The smaller, further ones, behind the star, circle about the moon. */
     behind: boolean;
 }
 
@@ -23,213 +29,58 @@ interface Cloud {
 }
 
 // What the scene keeps between frames, for each engine running it.
-const state = new WeakMap<World, { bats: Bat[]; clouds: Cloud[] }>();
+const state = new WeakMap<World, { bats: Bat[]; clouds: Cloud[]; shine: HTMLCanvasElement; moonOnly: boolean }>();
 const own = (world: World) => {
     let st = state.get(world);
-    if (!st) state.set(world, (st = { bats: [], clouds: [] }));
+    if (!st)
+        state.set(world, (st = { bats: [], clouds: [], shine: document.createElement('canvas'), moonOnly: false }));
     return st;
 };
 
-const bat = (g: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, ph: number) => {
-    const flap = Math.sin(t * 14 + ph);
+/** A bat, r from its middle to well along a wing, its wings so far up (1) or down (-1), leaning by that angle, black. */
+const drawBat = (g: CanvasRenderingContext2D, x: number, y: number, r: number, up: number, lean: number) => {
+    // (The wings fold in a little on the way up, and their tips trail the beat.)
+    const wide = 1 - 0.2 * Math.max(0, up),
+        wing = (side: number, u: number, v: number): [number, number] => [
+            side * u * wide,
+            v - up * (0.5 * u + 0.16 * u * u),
+        ];
     g.save();
     g.translate(x, y);
-    g.fillStyle = '#0e0818';
+    g.rotate(lean);
+    g.scale(r, r);
+    g.fillStyle = '#07040d';
+    [-1, 1].forEach((side) => {
+        const at = (u: number, v: number) => wing(side, u, v);
+        g.beginPath();
+        g.moveTo(...at(0.08, -0.08));
+        g.quadraticCurveTo(...at(0.34, -0.2), ...at(0.6, -0.4));
+        g.quadraticCurveTo(...at(1.05, -0.38), ...at(1.42, 0.1));
+        // (Its trailing edge, scalloped between the fingers.)
+        g.quadraticCurveTo(...at(1.12, 0), ...at(1, 0.34));
+        g.quadraticCurveTo(...at(0.8, 0.08), ...at(0.6, 0.4));
+        g.quadraticCurveTo(...at(0.42, 0.16), ...at(0.1, 0.32));
+        g.closePath();
+        g.fill();
+    });
     g.beginPath();
-    g.moveTo(0, 0);
-    g.quadraticCurveTo(-r * 0.5, -r * 0.6 * flap, -r * 1.3, -r * 0.2 * flap);
-    g.quadraticCurveTo(-r * 0.9, r * 0.1, -r * 0.7, r * 0.35);
-    g.quadraticCurveTo(-r * 0.4, r * 0.15, 0, r * 0.4);
-    g.quadraticCurveTo(r * 0.4, r * 0.15, r * 0.7, r * 0.35);
-    g.quadraticCurveTo(r * 0.9, r * 0.1, r * 1.3, -r * 0.2 * flap);
-    g.quadraticCurveTo(r * 0.5, -r * 0.6 * flap, 0, 0);
-    g.fill();
-    g.beginPath();
-    g.ellipse(0, r * 0.1, r * 0.22, r * 0.35, 0, 0, Math.PI * 2);
+    g.ellipse(0, 0.08, 0.15, 0.32, 0, 0, Math.PI * 2);
+    g.moveTo(0.15, -0.24);
+    g.arc(0, -0.24, 0.15, 0, Math.PI * 2);
+    [-1, 1].forEach((side) => {
+        g.moveTo(side * 0.14, -0.26);
+        g.lineTo(side * 0.15, -0.54);
+        g.lineTo(side * 0.01, -0.36);
+    });
     g.fill();
     g.restore();
 };
-
-// Pumpkins and squashes sitting on the ground at (x, y), lit from inside when carved. About 90 px wide at scale 1.
-const GOURDS: Record<string, { wx: number; ry: number; cols: readonly string[]; deep?: boolean }> = {
-    round: { wx: 1, ry: 32, cols: ['#c4560f', '#e06a14', '#ee7a1c'] },
-    tall: { wx: 0.72, ry: 44, cols: ['#b84d0c', '#d8640f', '#e8741a'] },
-    plump: { wx: 1.12, ry: 34, cols: ['#bf520e', '#dc6612', '#ec781c'] },
-    yellow: { wx: 1, ry: 28, cols: ['#d29a12', '#ebb626', '#f6ca44'], deep: true },
-    gold: { wx: 0.95, ry: 30, cols: ['#c97a10', '#e8951c', '#f5aa2e'], deep: true },
-};
-
-const face = (g: CanvasRenderingContext2D, kind: string) => {
-    g.beginPath();
-    if (kind === 'classic') {
-        g.moveTo(-24, -8);
-        g.lineTo(-10, -8);
-        g.lineTo(-17, -20);
-        g.closePath();
-        g.moveTo(10, -8);
-        g.lineTo(24, -8);
-        g.lineTo(17, -20);
-        g.closePath();
-        g.moveTo(-4, 0);
-        g.lineTo(4, 0);
-        g.lineTo(0, -6);
-        g.closePath();
-        g.moveTo(-28, 8);
-        g.quadraticCurveTo(0, 2, 28, 8);
-        g.lineTo(22, 16);
-        g.lineTo(16, 11);
-        g.lineTo(9, 20);
-        g.lineTo(2, 13);
-        g.lineTo(-5, 21);
-        g.lineTo(-12, 13);
-        g.lineTo(-19, 19);
-        g.closePath();
-    } else if (kind === 'happy') {
-        g.arc(-12, -9, 6, 0, Math.PI * 2);
-        g.moveTo(18, -9);
-        g.arc(12, -9, 6, 0, Math.PI * 2);
-        g.moveTo(-21, 3);
-        g.quadraticCurveTo(0, 28, 21, 3);
-        g.quadraticCurveTo(0, 14, -21, 3);
-    } else if (kind === 'scary') {
-        g.moveTo(-26, -12);
-        g.lineTo(-6, -4);
-        g.lineTo(-13, -18);
-        g.closePath();
-        g.moveTo(26, -12);
-        g.lineTo(6, -4);
-        g.lineTo(13, -18);
-        g.closePath();
-        g.moveTo(-26, 4);
-        g.lineTo(26, 4);
-        g.lineTo(20, 18);
-        g.lineTo(13, 10);
-        g.lineTo(7, 22);
-        g.lineTo(0, 12);
-        g.lineTo(-7, 22);
-        g.lineTo(-13, 10);
-        g.lineTo(-20, 18);
-        g.closePath();
-    } else if (kind === 'surprised') {
-        g.ellipse(-11, -9, 5, 8, 0, 0, Math.PI * 2);
-        g.moveTo(16, -9);
-        g.ellipse(11, -9, 5, 8, 0, 0, Math.PI * 2);
-        g.moveTo(7, 12);
-        g.ellipse(0, 12, 7, 9, 0, 0, Math.PI * 2);
-    } else if (kind === 'sleepy') {
-        g.moveTo(-17, -7);
-        g.quadraticCurveTo(-10, 2, -3, -7);
-        g.quadraticCurveTo(-10, -2, -17, -7);
-        g.moveTo(3, -7);
-        g.quadraticCurveTo(10, 2, 17, -7);
-        g.quadraticCurveTo(10, -2, 3, -7);
-        g.moveTo(-9, 5);
-        g.quadraticCurveTo(0, 15, 9, 5);
-        g.quadraticCurveTo(0, 9, -9, 5);
-    }
-    g.fill();
-};
-
-const gourd = (
-    g: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    sc: number,
-    t: number,
-    seed: number,
-    kind: string,
-    look: string,
-) => {
-    if (sc <= 0.01) return;
-    const fl = 0.8 + 0.2 * Math.sin(t * 13 + seed) * Math.sin(t * 7.7 + seed * 2);
-    g.save();
-    if (look) {
-        const glow = g.createRadialGradient(x, y, 4, x, y, 110 * sc);
-        glow.addColorStop(0, `rgba(255,150,40,${0.32 * fl})`);
-        glow.addColorStop(1, 'rgba(255,120,30,0)');
-        g.fillStyle = glow;
-        g.fillRect(x - 110 * sc, y - 110 * sc, 220 * sc, 220 * sc);
-    }
-    g.translate(x, y);
-    g.scale(sc, sc);
-    let cy: number, top: number, fw: number, fh: number;
-    if (kind === 'butternut') {
-        // A butternut squash: a round bulb with a long neck, standing up.
-        g.fillStyle = 'rgba(0,0,0,0.35)';
-        g.beginPath();
-        g.ellipse(0, 2, 30, 6, 0, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#d9a75c';
-        g.beginPath();
-        g.moveTo(-14, -34);
-        g.quadraticCurveTo(-32, -26, -28, -12);
-        g.quadraticCurveTo(-24, 0, 0, 0);
-        g.quadraticCurveTo(24, 0, 28, -12);
-        g.quadraticCurveTo(32, -26, 14, -34);
-        g.quadraticCurveTo(12, -66, 8, -74);
-        g.quadraticCurveTo(0, -80, -8, -74);
-        g.quadraticCurveTo(-12, -66, -14, -34);
-        g.fill();
-        g.fillStyle = 'rgba(255,240,200,0.25)';
-        g.beginPath();
-        g.ellipse(-6, -50, 3, 18, 0, 0, Math.PI * 2);
-        g.fill();
-        cy = -15;
-        top = -76;
-        fw = 1.05;
-        fh = 1.05;
-    } else {
-        const d = GOURDS[kind];
-        g.fillStyle = 'rgba(0,0,0,0.35)';
-        g.beginPath();
-        g.ellipse(0, 2, 50 * d.wx, 8, 0, 0, Math.PI * 2);
-        g.fill();
-        [
-            [-30, 22, 0],
-            [30, 22, 0],
-            [-16, 26, 1],
-            [16, 26, 1],
-            [0, 27, 2],
-        ].forEach(([dx, rx, c]) => {
-            g.fillStyle = d.cols[c];
-            g.beginPath();
-            g.ellipse(dx * d.wx, -d.ry, rx * d.wx, d.ry, 0, 0, Math.PI * 2);
-            g.fill();
-        });
-        g.strokeStyle = 'rgba(60,30,5,0.4)';
-        g.lineWidth = 1.5;
-        [-22, -8, 8, 22].forEach((dx) => {
-            g.beginPath();
-            g.moveTo(dx * 0.4 * d.wx, -d.ry * 1.94);
-            g.quadraticCurveTo(dx * 1.25 * d.wx, -d.ry, dx * 0.4 * d.wx, -2);
-            g.stroke();
-        });
-        cy = -d.ry;
-        top = -d.ry * 1.9;
-        fw = Math.min(1, d.wx);
-        fh = d.ry / 32;
-    }
-    g.fillStyle = '#4b6b1e';
-    g.beginPath();
-    g.moveTo(-4, top + 2);
-    g.quadraticCurveTo(-2, top - 12, 8, top - 16);
-    g.lineTo(10, top - 11);
-    g.quadraticCurveTo(3, top - 8, 4, top + 2);
-    g.closePath();
-    g.fill();
-    if (look) {
-        g.translate(0, cy);
-        g.scale(fw, Math.max(0.7, fh));
-        // Light pumpkins get a deeper glow so their faces still stand out.
-        g.fillStyle =
-            GOURDS[kind] && GOURDS[kind].deep
-                ? `rgb(${(200 + 40 * fl) | 0},${(70 + 40 * fl) | 0},10)`
-                : `rgb(255,${(190 + 50 * fl) | 0},${(60 + 60 * fl) | 0})`;
-        g.shadowColor = 'rgba(255,170,40,0.95)';
-        g.shadowBlur = 12 * fl;
-        face(g, look);
-    }
-    g.restore();
+/** Beats its wings, in bursts with a glide between, and draws it. */
+const flyBat = (g: CanvasRenderingContext2D, b: Bat, { t, dt, s }: World) => {
+    const glide = smooth((Math.sin(t * 1.1 + b.ph * 3) - 0.55) / 0.3);
+    b.beat += dt * 17 * (1 - 0.85 * glide);
+    const up = Math.sin(b.beat) * (1 - 0.6 * glide) + 0.25 * glide;
+    drawBat(g, b.x, b.y - up * b.r * s * 0.12, b.r * s, up, Math.max(-0.45, Math.min(0.45, b.vx * 0.0022)));
 };
 
 // A witch on a broom in silhouette, with her cat on the front, facing +x, about 190 px long at scale 1.
@@ -326,6 +177,135 @@ const witchFly = (g: CanvasRenderingContext2D, x: number, y: number, ang: number
     g.restore();
 };
 
+/** Where the two lots of pumpkins are: the middle of each, across (star pixels). */
+const LEFT = 127,
+    RIGHT = 676;
+
+/** The moon: its middle and how far across from there (star pixels). */
+const MOON = [712, 66] as const,
+    MOON_R = 146;
+/** Its face, drawn once: grey seas, a few bright craters, and its edge a little darker. */
+const makeMoon = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d')!,
+        dab = (x: number, y: number, r: number, col: string, a: number) => {
+            const soft = g.createRadialGradient(x, y, r * 0.35, x, y, r);
+            soft.addColorStop(0, `rgba(${col},${a})`);
+            soft.addColorStop(1, `rgba(${col},0)`);
+            g.fillStyle = soft;
+            g.fillRect(x - r, y - r, r * 2, r * 2);
+        };
+    g.beginPath();
+    g.arc(256, 256, 255, 0, Math.PI * 2);
+    g.fillStyle = '#f6eed4';
+    g.fill();
+    g.clip();
+    (
+        [
+            [170, 150, 92],
+            [255, 165, 62],
+            [320, 190, 58],
+            [345, 250, 62],
+            [400, 170, 40],
+            [120, 240, 88],
+            [140, 320, 66],
+            [215, 335, 50],
+            [385, 300, 40],
+        ] as const
+    ).forEach(([x, y, r]) => {
+        for (let i = 0; i < 5; i++)
+            dab(x + rand(-0.3, 0.3) * r, y + rand(-0.3, 0.3) * r, r * rand(0.6, 1), '176,162,134', 0.24);
+    });
+    (
+        [
+            [235, 430, 15],
+            [175, 215, 9],
+            [110, 190, 6],
+            [300, 390, 7],
+            [330, 110, 6],
+        ] as const
+    ).forEach(([x, y, r]) => {
+        for (let i = 0; i < 9; i++) {
+            const a = (i / 9) * Math.PI * 2 + rand(-0.3, 0.3),
+                far = r * rand(1.5, 5);
+            dab(x + Math.cos(a) * far * 0.5, y + Math.sin(a) * far * 0.5, r * 1.6, '255,250,232', 0.24);
+        }
+        dab(x, y, r, '255,253,240', 0.5);
+    });
+    const limb = g.createRadialGradient(256, 256, 170, 256, 256, 256);
+    limb.addColorStop(0, 'rgba(150,120,80,0)');
+    limb.addColorStop(1, 'rgba(150,120,80,0.34)');
+    g.fillStyle = limb;
+    g.fillRect(0, 0, 512, 512);
+    return c;
+};
+let moonArt: HTMLCanvasElement | undefined;
+
+/** Where she is then, and how she leans: one long, shallow climb, in behind the star and out across the middle of the moon, slowing a
+ * little as she crosses it. */
+const witchAt = ({ ev, w, X, Y, s, starX }: World, t: number) => {
+    const sc = 1.6 * s,
+        long = w + 400 * sc,
+        moon = (X(MOON[0]) + 200 * sc) / long,
+        f = (t - ev!.start) / ev!.dur,
+        x = -200 * sc + long * (f - (0.45 * Math.sin((f - moon) * Math.PI * 2)) / (Math.PI * 2)),
+        off = starX(x) - MOON[0],
+        // (Levelling off on either side, so that on a wide page she keeps to the sky.)
+        most = off < 0 ? 280 : 130,
+        level = Math.tanh((0.25 * off) / most);
+    return {
+        x,
+        y: Y(MOON[1] + 16 - most * level) + Math.sin(t * 2.6) * 5 * sc,
+        ang: -Math.atan(0.25 * (1 - level ** 2)) + Math.cos(t * 2.6) * 0.04,
+        sc,
+    };
+};
+// A puff of the mist behind her, in each of its colours.
+const MIST = ['130,255,80', '165,80,255'];
+const makeMist = (col: string) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!,
+        soft = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    [0, 0.25, 0.5, 0.75, 1].forEach((o) => soft.addColorStop(o, `rgba(${col},${(1 - o) ** 1.6})`));
+    g.fillStyle = soft;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+};
+let mistArt: HTMLCanvasElement[] | undefined;
+
+// The soft light the moon, and the witch's trail as she passes, throw on the star near them: its picture is this many times the star's size.
+const SMALL = 0.2;
+const shineOn = (world: World, trail: readonly (readonly [x: number, y: number])[] | null) => {
+    const st = own(world),
+        { shine } = st;
+    world.glow = { canvas: shine, much: 1 };
+    // (The moon's alone never changes.)
+    if (!trail && st.moonOnly) return;
+    st.moonOnly = !trail;
+    const wide = Math.round(SW * SMALL),
+        g = shine.getContext('2d')!;
+    if (shine.width !== wide) {
+        shine.width = wide;
+        shine.height = Math.round(SH * SMALL);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, shine.width, shine.height);
+    g.globalCompositeOperation = 'lighter';
+    g.scale(SMALL, SMALL);
+    const throwOn = (x: number, y: number, r: number, col: string, a: number) => {
+        const soft = g.createRadialGradient(x, y, 0, x, y, r);
+        [0, 0.25, 0.5, 0.75, 1].forEach((o) => soft.addColorStop(o, `rgba(${col},${a * (1 - o) ** 1.4})`));
+        g.fillStyle = soft;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    throwOn(...MOON, 480, '255,240,206', 0.85);
+    trail?.forEach(([x, y], i) => throwOn(x, y, 290, i ? '170,80,255' : '110,255,60', i ? 0.9 : 1));
+};
+
 export const halloween: Scene = {
     id: 'halloween',
     label: 'Halloween',
@@ -337,9 +317,23 @@ export const halloween: Scene = {
         sway: 0.4,
         grass: { n: 170, len: [4, 11], cols: ['#46512f', '#5a623e', '#6a6844'], wd: 1 },
     },
+    // The light of the pumpkins on its left. (Those on the right are its lamp: see behindEvents.)
+    sunlight: {
+        at: [LEFT, 835],
+        reach: 200,
+        colour: '#ff9a3c',
+        edges: 0.95,
+        warmth: 0.5,
+        glass: 1,
+        flicker: (t) => patchLight(t, 0),
+    },
+    // The moon, on the pumpkins.
+    keyFrom: [620, 620, 330],
+    nightLight: { sky: '#7a72c4', ground: '#8a4a20', key: '#ffeccb', env: 0.6, dim: 0.3 },
+    propsOver: true,
     events: [{ id: 'witch', label: 'witch on a broom', dur: 8.5 }],
     when: 'On the site: 31 October',
-    alt: 'The star at dusk under a moon and wispy clouds, with bats, glowing pumpkins in the grass below, and a witch flying past on a broom',
+    alt: 'The star at dusk under a moon and wispy clouds, its edges silvered by it and its feet lit orange by the carved pumpkins glowing in the grass, with bats about and a witch flying past on a broom, behind the star and across the moon',
     shows: (d) => d.getMonth() === 9 && d.getDate() === 31,
     nightSky: [
         [0, '#16113a'],
@@ -394,59 +388,49 @@ export const halloween: Scene = {
         const { w, H0 } = world;
         const st = own(world);
         st.bats = [];
-        for (let i = 0; i < 3; i++)
+        for (let i = 0; i < 8; i++) {
+            const behind = i > 2,
+                way = i % 2 ? -1 : 1;
             st.bats.push({
-                x: rand(-300, w),
-                y: rand(30, H0 * 0.7),
-                vx: rand(70, 120),
+                x: rand(0, w),
+                y: rand(0.08, 0.6) * H0,
+                vx: way * rand(90, 140),
                 vy: 0,
-                r: i === 0 ? rand(10, 12) : rand(6.5, 8.5),
+                r: behind ? rand(15, 23) : rand(30, 42),
+                beat: rand(0, 6.3),
                 ph: rand(0, 6.3),
-                behind: i > 0,
+                behind,
             });
+        }
     },
 
     sky(world) {
-        const { bc, w, H0, t, dt, dpr } = world;
+        const { bc, w, X, Y, s, t, dt, dpr } = world;
         const { bats, clouds } = own(world);
         // A big moon with a glow, and wispy clouds drifting across it.
-        const mx = w * 0.68,
-            my = H0 * 0.25,
-            mr = 100;
-        const gl = bc.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 2.2);
-        gl.addColorStop(0, 'rgba(255,238,200,0.35)');
+        const mx = X(MOON[0]),
+            my = Y(MOON[1]),
+            mr = MOON_R * s,
+            gl = bc.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 2.6);
+        gl.addColorStop(0, 'rgba(255,238,200,0.38)');
+        gl.addColorStop(0.35, 'rgba(255,232,200,0.14)');
         gl.addColorStop(1, 'rgba(255,238,200,0)');
         bc.fillStyle = gl;
-        bc.fillRect(mx - mr * 2.2, my - mr * 2.2, mr * 4.4, mr * 4.4);
-        bc.fillStyle = '#f5edd2';
-        bc.beginPath();
-        bc.arc(mx, my, mr, 0, Math.PI * 2);
-        bc.fill();
-        bc.fillStyle = 'rgba(205,192,160,0.55)';
-        [
-            [-14, -10, 9],
-            [12, 8, 12],
-            [-6, 20, 6],
-            [18, -16, 5],
-            [-24, 8, 4],
-            [-28, -22, 3],
-            [26, 24, 5],
-        ].forEach(([dx, dy, r]) => {
-            const k = mr / 46;
-            bc.beginPath();
-            bc.arc(mx + dx * k, my + dy * k, r * k, 0, Math.PI * 2);
-            bc.fill();
-        });
-        // The smaller, further bats fly behind the star.
-        bats.forEach((b) => {
+        fillGlow(bc, world, mx, my, mr * 2.6);
+        bc.drawImage((moonArt ??= makeMoon()), mx - mr, my - mr, mr * 2, mr * 2);
+        // The smaller, further bats wheel about before the moon, and scatter as the witch comes.
+        const away = 1.3 * world.on('witch');
+        bats.forEach((b, i) => {
             if (!b.behind) return;
-            b.x += b.vx * 0.8 * dt;
-            b.y += (b.vy + Math.sin(t * 2.5 + b.ph) * 30) * dt;
-            if (b.x > w + 40) {
-                b.x = rand(-300, -30);
-                b.y = rand(H0 * 0.15, H0 * 0.6);
-            }
-            bat(bc, b.x, b.y, b.r, t, b.ph);
+            const a = t * (0.5 + 0.09 * i) * (i % 2 ? 1 : -1) + b.ph,
+                out = (150 + 60 * Math.sin(t * 0.31 + b.ph * 2)) * (1 + away),
+                up = 92 * (1 + 0.8 * away),
+                x = X(MOON[0] + Math.cos(a) * out + 26 * Math.sin(t * 2.3 + b.ph)),
+                y = Y(MOON[1] + 10 + Math.sin(a * 1.3 + i) * up + 16 * Math.sin(t * 3.1 + b.ph * 2));
+            b.vx = dt > 0 ? (x - b.x) / dt : 0;
+            b.x = x;
+            b.y = y;
+            flyBat(bc, b, world);
         });
         clouds.forEach((c) => {
             c.x += c.v * dt;
@@ -457,60 +441,104 @@ export const halloween: Scene = {
         bc.globalAlpha = 1;
     },
 
+    // The candles' light on the grass.
+    afterGround(world) {
+        candlesOnGrass(world);
+        pumpkinShadows(world);
+    },
+
     behindEvents(world) {
-        const { ev, bc, w, H0, t, trail } = world;
-        if (!ev || ev.name !== 'witch') return;
-        // Across the moon, then over the star and behind the hat, bobbing as she goes.
-        const f = (t - ev.start) / ev.dur,
-            sc = 1.1;
-        const x = -170 + (w + 340) * f,
-            y = H0 * 0.5 - H0 * 0.36 * Math.sin(Math.PI * f) + Math.sin(t * 3) * 6;
-        const ang = Math.atan2(-H0 * 0.36 * Math.PI * Math.cos(Math.PI * f), w + 340) * 0.7 + Math.cos(t * 3) * 0.05;
-        trail.push({
-            x: x - Math.cos(ang) * 90 * sc,
-            y: y - Math.sin(ang) * 90 * sc + rand(-6, 8),
-            vx: rand(-15, 5),
-            vy: rand(-6, 14),
-            age: 0,
-            life: rand(0.7, 1.4),
-            r: rand(1, 2.4),
-            col: Math.random() < 0.5 ? '#9be15d' : '#c58bff',
+        const { ev, bc, w, h, X, Y, s, starX, starY, t, dt, trail } = world;
+        world.lamp = { at: [RIGHT, 835], reach: 200, colour: [1, 0.6, 0.24], much: 0.9 * patchLight(t, 1), glass: 1 };
+        if (ev?.name !== 'witch') {
+            shineOn(world, null);
+            return;
+        }
+        const { x, y, ang, sc } = witchAt(world, t),
+            // (From the end of her broom.)
+            tail = (since: number) => {
+                const at = witchAt(world, t - since);
+                return [at.x - Math.cos(at.ang) * 88 * sc, at.y - Math.sin(at.ang) * 88 * sc] as const;
+            };
+        // Her trail: a glowing mist, green by the broom and purple further back, widening as it thins away...
+        const mist = (mistArt ??= MIST.map(makeMist)),
+            PUFFS = 26,
+            LASTS = 2.4;
+        // (Light on the night sky, but only a tint over the moon, or it would burn that out.)
+        const disc = new Path2D(),
+            sky = new Path2D();
+        disc.arc(X(MOON[0]), Y(MOON[1]), MOON_R * s, 0, Math.PI * 2);
+        sky.rect(0, 0, w, h);
+        sky.addPath(disc);
+        [true, false].forEach((dark) => {
+            bc.save();
+            bc.clip(dark ? sky : disc, 'evenodd');
+            bc.globalCompositeOperation = dark ? 'lighter' : 'multiply';
+            for (let i = PUFFS; i > 0; i--) {
+                const u = i / PUFFS,
+                    [px, py] = tail(u * LASTS),
+                    size = (13 + 40 * u) * sc,
+                    sway = Math.sin((t - u * LASTS) * 7) * 9 * u * sc;
+                // (Only what is near the moon, over it.)
+                if (!dark && Math.hypot(px - X(MOON[0]), py - Y(MOON[1])) > MOON_R * s + size * 1.5) continue;
+                mist.forEach((art, k) => {
+                    const a = 0.42 * (1 - u) ** 1.2 * (k ? smooth(u / 0.4) : 1 - smooth((u - 0.1) / 0.45));
+                    if (a < 0.01) return;
+                    bc.globalAlpha = a;
+                    bc.drawImage(art, px - size, py + sway - size, size * 2, size * 2);
+                });
+            }
+            // (And its light on the night, wide and faint, coming through the star's glass.)
+            if (dark)
+                [0.15, 0.7, 1.3].forEach((since, i) => {
+                    const [px, py] = tail(since),
+                        size = 175 * sc;
+                    bc.globalAlpha = [0.24, 0.34, 0.24][i];
+                    bc.drawImage(mist[i ? 1 : 0], px - size, py - size, size * 2, size * 2);
+                });
+            bc.restore();
         });
+        // ...full of sparks.
+        for (let n = Math.floor(130 * dt + Math.random()); n > 0; n--) {
+            const [px, py] = tail(rand(0, dt));
+            trail.push({
+                x: px,
+                y: py + rand(-9, 11) * sc,
+                vx: rand(-18, 6),
+                vy: rand(-8, 18),
+                age: 0,
+                life: rand(0.9, 2.2),
+                r: rand(1, 3) * sc,
+                col: Math.random() < 0.5 ? '#b6ff6e' : '#d3a2ff',
+            });
+        }
         witchFly(bc, x, y, ang, sc, t);
+        shineOn(
+            world,
+            [0.1, 0.7, 1.3].map((since) => {
+                const [px, py] = tail(since);
+                return [starX(px), starY(py)] as const;
+            }),
+        );
     },
 
-    ground(world) {
-        const { fc, X, Y, s, t } = world;
-        // Pumpkins and squashes on the ground, the carved ones flickering.
-        const pop = (d: number) => easeOutBack(clamp01((t - d) / 0.7));
-        (
-            [
-                [30, 852, 1.1, 'plump', 'surprised', 0.3],
-                [130, 880, 1.5, 'round', 'classic', 0.5],
-                [222, 858, 0.95, 'yellow', 'scary', 0.6],
-                [585, 856, 1.15, 'butternut', 'sleepy', 0.7],
-                [672, 882, 1.35, 'tall', 'scary', 0.9],
-                [770, 858, 1.0, 'gold', 'happy', 1.1],
-            ] as [x: number, y: number, size: number, kind: string, face: string, delay: number][]
-        )
-            .sort((a, b) => a[1] - b[1])
-            .forEach(([x, y, size, kind, look2, d], i) =>
-                gourd(fc, X(x), Y(y), s * size * pop(d), t, i * 1.7, kind, look2),
-            );
+    props(_, stand) {
+        standPumpkins(stand);
     },
 
+    // The nearer bats, to and fro over everything, swooping.
     particles(world) {
         const { fc, w, H0, t, dt } = world;
-        const { bats } = own(world);
-        bats.forEach((b) => {
+        own(world).bats.forEach((b) => {
             if (b.behind) return;
-            b.x += b.vx * dt;
-            b.y += (b.vy + Math.sin(t * 2.5 + b.ph) * 40) * dt;
-            if (b.x > w + 40) {
-                b.x = rand(-300, -30);
-                b.y = rand(30, H0 * 0.7);
+            b.x += b.vx * (1 + 0.45 * Math.sin(t * 0.9 + b.ph)) * dt;
+            b.y += (Math.sin(t * 1.3 + b.ph) * 60 + Math.sin(t * 2.9 + b.ph * 2) * 45) * dt;
+            // (Off the page a while, then back the other way.)
+            if (b.vx > 0 ? b.x > w + 160 : b.x < -160) {
+                b.vx = -Math.sign(b.vx) * rand(90, 140);
+                b.y = rand(0.08, 0.6) * H0;
             }
-            bat(fc, b.x, b.y, b.r, t, b.ph);
+            flyBat(fc, b, world);
         });
     },
 };
