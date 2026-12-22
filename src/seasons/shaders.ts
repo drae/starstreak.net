@@ -26,6 +26,9 @@ uniform float uTilt;
 uniform float uSpHide;
 uniform float uWipe;
 uniform sampler2D uSpT;
+uniform float uDark;
+uniform vec3 uSpot;
+uniform float uSpotA;
 varying vec2 vSP;
 `;
 export const TIDE = `
@@ -53,6 +56,16 @@ if (uTide < 9000.0) {
   } else if (vTW.y > surf - 3.5 && diffuseColor.a > 0.3) {
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.88, 0.96, 1.0), 0.65);
   }
+}
+if (uDark > 0.0) {
+  // The spotlight: outside it the star is a dark shape, its clear glass (the bottom sheet) smoked; in it the paint is as it
+  // is, a little warmer and brighter towards the middle.
+  float sd = distance(vTW.xy, uSpot.xy) / uSpot.z;
+  float lit = uSpotA * (1.0 - smoothstep(0.72, 1.0, sd));
+  float dk = uDark * (1.0 - lit);
+  gl_FragColor.rgb *= 1.0 + uDark * lit * vec3(0.16, 0.12, 0.02) * (1.0 - smoothstep(0.0, 1.0, sd)) * (1.0 - smoothstep(150.0, 500.0, uSpot.z));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.10, 0.13, 0.22) + vec3(0.012, 0.02, 0.05), dk);
+  if (uLayer < 0.5) gl_FragColor.a = mix(gl_FragColor.a, max(gl_FragColor.a, 0.94 * smoothstep(0.0, 0.14, gl_FragColor.a)), dk);
 }
 `;
 export const RIPFN = `

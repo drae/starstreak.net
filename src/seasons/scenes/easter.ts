@@ -94,37 +94,39 @@ export const easter: Scene = {
             });
         });
     },
-    ground({ fc, s, t, on, proj, topY }) {
+    ground({ fc, s, t, on, proj, onPiece, topY }) {
         // Ears on the top point, wherever it goes; eggs on the ground.
         const wig = on('wiggle');
         const [bx, by] = proj(1, 397, topY + 22, 26),
             [ux, uy] = proj(1, 397, topY - 80, 26);
-        fc.save();
-        fc.translate(bx, by);
-        fc.rotate(Math.atan2(ux - bx, by - uy));
-        fc.scale(s, s);
-        [
-            [-32, -1],
-            [31, 1],
-        ].forEach(([x, side]) => {
+        onPiece(fc, 1, () => {
             fc.save();
-            fc.translate(x, 0);
-            fc.rotate(
-                side * (0.18 + Math.max(0, Math.sin(t * 3 + side)) * 0.12 + wig * 0.35 * Math.sin(t * 16 + side)),
-            );
-            fc.beginPath();
-            fc.ellipse(0, -70, 26, 74, 0, 0, Math.PI * 2);
-            fc.fillStyle = '#fff';
-            fc.fill();
-            fc.strokeStyle = '#b9cde0';
-            fc.lineWidth = 3;
-            fc.stroke();
-            fc.beginPath();
-            fc.ellipse(0, -66, 13, 56, 0, 0, Math.PI * 2);
-            fc.fillStyle = '#ffc2d6';
-            fc.fill();
+            fc.translate(bx, by);
+            fc.rotate(Math.atan2(ux - bx, by - uy));
+            fc.scale(s, s);
+            [
+                [-32, -1],
+                [31, 1],
+            ].forEach(([x, side]) => {
+                fc.save();
+                fc.translate(x, 0);
+                fc.rotate(
+                    side * (0.18 + Math.max(0, Math.sin(t * 3 + side)) * 0.12 + wig * 0.35 * Math.sin(t * 16 + side)),
+                );
+                fc.beginPath();
+                fc.ellipse(0, -70, 26, 74, 0, 0, Math.PI * 2);
+                fc.fillStyle = '#fff';
+                fc.fill();
+                fc.strokeStyle = '#b9cde0';
+                fc.lineWidth = 3;
+                fc.stroke();
+                fc.beginPath();
+                fc.ellipse(0, -66, 13, 56, 0, 0, Math.PI * 2);
+                fc.fillStyle = '#ffc2d6';
+                fc.fill();
+                fc.restore();
+            });
             fc.restore();
         });
-        fc.restore();
     },
 };

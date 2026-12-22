@@ -68,6 +68,8 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         nextMove = 20,
         lastMove: MoveName | 'relief' | null = null,
         riseAt: number | null = null;
+    // A move the visitor has asked for, not begun yet.
+    let asked: MoveName | 'relief' | null = null;
     // A run of events or moves: how many moves it has played, and when its next is due.
     let runAt = 0,
         runNext = 0;
@@ -230,11 +232,23 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
             shakeAt = -99;
         },
 
+        /** Plays a move (or the rise) as soon as the scene, or the star alone, is fully up: over any event, in place of any move
+         * playing. It is the visitor's own choice, so any of them, on any scene. */
+        ask(name: MoveName | 'relief') {
+            asked = name;
+        },
+
         /** Then, with the scene laid out: starts and ends its events, and the star's moves and rise. */
         play(now: number) {
             const t = secs(now),
                 { run } = want(),
                 free = () => !ev && !move && riseAt === null;
+            if (asked && (phase === 'hold' || (phase === 'alone' && pres === 0))) {
+                move = riseAt = null;
+                startMove(asked, now);
+                runNext = t + (asked === 'relief' ? LOOP / 1000 + 2 : moves[asked].dur + 4);
+                asked = null;
+            }
             if (pending === 'relief') {
                 pending = null;
                 riseAt ??= now;

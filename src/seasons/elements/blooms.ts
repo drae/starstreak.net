@@ -295,7 +295,7 @@ export const drawClover = (world: World, f: Omit<Bloom, keyof Spot>, x: number, 
 export const drawBlooms = (world: World, { rain = 0, blow = 0 } = {}) => {
     const { t, ev } = world,
         st = own(world);
-    st.flowers.forEach((f) => drawFlower(world, f, rain, blow));
+    st.flowers.forEach((f) => world.onPiece(world.fc, f.k, () => drawFlower(world, f, rain, blow)));
     st.flowers = st.flowers.filter((f) => t < f.dies + 1.4);
     // Keep about seven open: as each one closes, another opens somewhere else on the paint, a beat apart.
     if (!ev && t > st.next && st.flowers.filter((f) => t < f.dies).length < 7) {

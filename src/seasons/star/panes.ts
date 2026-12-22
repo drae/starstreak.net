@@ -160,6 +160,9 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
                 sh.uniforms.uSpHide = U.uSpHide;
                 sh.uniforms.uWipe = U.uWipe;
                 sh.uniforms.uSpT = U.uSpT;
+                sh.uniforms.uDark = U.uDark;
+                sh.uniforms.uSpot = U.uSpot;
+                sh.uniforms.uSpotA = U.uSpotA;
                 sh.uniforms.uPC = uPC;
                 sh.vertexShader =
                     'varying vec3 vTW;\nvarying vec2 vSP;\nuniform vec2 uPC;\n' +

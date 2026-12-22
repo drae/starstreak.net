@@ -90,7 +90,7 @@ export function runLabel(id: string) {
     if (id === 'star')
         return {
             title: 'The star',
-            sub: 'Tilts, taps, ripples, flips, spins, swings round, glints, sparks, drains and fills, comes apart, flies apart',
+            sub: 'Tilts, taps, ripples, flips, spins, swings round, glints, sparks, drains and fills, goes under a spotlight, comes apart, flies apart',
             bar: "The star's moves",
         };
     const s = SCENES[id];

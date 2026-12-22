@@ -68,6 +68,9 @@ export interface World {
     /** Turns and squashes what is drawn next at a point of a piece the way its glass has turned, and returns how much of it
      * shows (0 to 1). */
     onGlass: (g: CanvasRenderingContext2D, k: number) => number;
+    /** Draws something that is on a piece (k, or -1 for none), less whatever of it nearer pieces hide, or the piece itself once
+     * it has turned its back. (From the canvas's usual transform; it may be drawn inside a save and restore.) */
+    onPiece: (g: CanvasRenderingContext2D, k: number, draw: () => void) => void;
     /** Each piece's middle, in star pixels. */
     readonly panes: readonly { cx: number; cy: number }[];
     /** The star's upward edges. */

@@ -133,7 +133,7 @@ const makeFrost = (pieceAt: World['pieceAt']) => {
 const state = new WeakMap<World, ReturnType<typeof makeFrost>>();
 
 export const drawFrost = (world: World) => {
-    const { fc, dpr, pres, proj, panes } = world;
+    const { fc, dpr, pres, proj, onPiece, panes } = world;
     let tex = state.get(world);
     if (!tex) state.set(world, (tex = makeFrost(world.pieceAt)));
     // Each pane's frost mapped through that pane: it stays on the glass through every move.
@@ -148,15 +148,17 @@ export const drawFrost = (world: World) => {
             b1 = (ay - oy) / 100,
             c1 = (bx2 - ox) / 100,
             d1 = (by2 - oy) / 100;
-        fc.setTransform(
-            dpr * a1,
-            dpr * b1,
-            dpr * c1,
-            dpr * d1,
-            dpr * (ox - a1 * m.cx - c1 * m.cy),
-            dpr * (oy - b1 * m.cx - d1 * m.cy),
-        );
-        fc.drawImage(ft.c, ft.x0, ft.y0, ft.bw, ft.bh);
+        onPiece(fc, k2, () => {
+            fc.setTransform(
+                dpr * a1,
+                dpr * b1,
+                dpr * c1,
+                dpr * d1,
+                dpr * (ox - a1 * m.cx - c1 * m.cy),
+                dpr * (oy - b1 * m.cx - d1 * m.cy),
+            );
+            fc.drawImage(ft.c, ft.x0, ft.y0, ft.bw, ft.bh);
+        });
     });
     fc.restore();
 };

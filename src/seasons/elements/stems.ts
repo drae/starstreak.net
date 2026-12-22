@@ -261,4 +261,5 @@ const drawStem = ({ fc: g, t, s, proj, ringAt }: World, st: Stem, wind: number) 
 };
 
 /** The stems. wind: a strong breeze from the left (0 to 1) that lays them over, on top of the usual one. */
-export const drawStems = (world: World, wind = 0) => stemsOf(world).forEach((st) => drawStem(world, st, wind));
+export const drawStems = (world: World, wind = 0) =>
+    stemsOf(world).forEach((st) => world.onPiece(world.fc, st.on?.k ?? -1, () => drawStem(world, st, wind)));

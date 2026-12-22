@@ -207,7 +207,8 @@ export const stgeorge: Scene = {
     },
     ground(world) {
         const gust = world.on('petals') * (0.7 + 0.3 * Math.sin(world.t * 1.4) ** 2);
-        drawPennant(world, gust);
+        // (On the top point.)
+        world.onPiece(world.fc, 1, () => drawPennant(world, gust));
         drawPetals(world, gust);
     },
 };

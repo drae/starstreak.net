@@ -38,8 +38,8 @@ interface Snow {
     drift: number;
     /** Set once this shudder has thrown the snow off. */
     thrown: boolean;
-    /** The snow on the star as last drawn: shapes and colours. */
-    fills: [Path2D, string][];
+    /** The snow on the star as last drawn: shapes and colours, and the pieces they are on. */
+    fills: [path: Path2D, colour: string, k: number][];
 }
 
 // For each engine running it: its snow.
@@ -92,7 +92,7 @@ export const startSnow = (
 
 /** The snow lying on the star's edges: it builds up, and comes off when the star shudders. */
 export const lieSnow = (world: World) => {
-    const { fc, dt, on, proj, caps, shake, night } = world,
+    const { fc, dt, on, proj, onPiece, caps, shake, night } = world,
         st = own(world),
         blizzard = on('blizzard');
     // Snow builds up, faster in a blizzard, which also drives it onto the slopes that face the wind.
@@ -134,60 +134,64 @@ export const lieSnow = (world: World) => {
             tops.push([...proj(c.k, p.x, p.y - th * 0.4, 22), th]);
         });
         if (!any) return;
-        fc.beginPath();
-        base.forEach(([x, y], i) => (i ? fc.lineTo(x, y) : fc.moveTo(x, y)));
-        for (let i = tops.length - 1; i >= 0; i--) fc.lineTo(tops[i][0], tops[i][1]);
-        fc.closePath();
-        // A soft blue edge under the snow: the snow's own shape a little lower, faint, twice (cheaper than a blurred
-        // shadow, and like it, nothing shows where there is no snow).
-        fc.fillStyle = 'rgba(60,100,140,0.14)';
-        fc.save();
-        fc.translate(0, 1);
-        fc.fill();
-        fc.translate(0, 1);
-        fc.fill();
-        fc.restore();
-        // (In the scene's snow shade at night, like the snow on the ground.)
-        const sh = night > 0.01 && snowShade(world);
-        fc.fillStyle = sh ? `rgb(${sh.map((v) => Math.round(v * 255)).join(',')})` : '#fff';
-        fc.fill();
-        {
-            const pth = new Path2D();
-            base.forEach(([x, y], i) => (i ? pth.lineTo(x, y) : pth.moveTo(x, y)));
-            for (let i = tops.length - 1; i >= 0; i--) pth.lineTo(tops[i][0], tops[i][1]);
-            pth.closePath();
-            st.fills.push([pth, fc.fillStyle]);
-        }
-        // Only the snow's top edge gets a line, and only where there is snow.
-        fc.strokeStyle = 'rgba(130,160,195,0.7)';
-        fc.lineWidth = 1;
-        fc.beginPath();
-        let pen = false;
-        tops.forEach(([x, y, th]) => {
-            if (th > 1.2) {
-                if (pen) fc.lineTo(x, y);
-                else {
-                    fc.moveTo(x, y);
-                    pen = true;
-                }
-            } else pen = false;
+        onPiece(fc, c.k, () => {
+            fc.beginPath();
+            base.forEach(([x, y], i) => (i ? fc.lineTo(x, y) : fc.moveTo(x, y)));
+            for (let i = tops.length - 1; i >= 0; i--) fc.lineTo(tops[i][0], tops[i][1]);
+            fc.closePath();
+            // A soft blue edge under the snow: the snow's own shape a little lower, faint, twice (cheaper than a blurred
+            // shadow, and like it, nothing shows where there is no snow).
+            fc.fillStyle = 'rgba(60,100,140,0.14)';
+            fc.save();
+            fc.translate(0, 1);
+            fc.fill();
+            fc.translate(0, 1);
+            fc.fill();
+            fc.restore();
+            // (In the scene's snow shade at night, like the snow on the ground.)
+            const sh = night > 0.01 && snowShade(world);
+            fc.fillStyle = sh ? `rgb(${sh.map((v) => Math.round(v * 255)).join(',')})` : '#fff';
+            fc.fill();
+            {
+                const pth = new Path2D();
+                base.forEach(([x, y], i) => (i ? pth.lineTo(x, y) : pth.moveTo(x, y)));
+                for (let i = tops.length - 1; i >= 0; i--) pth.lineTo(tops[i][0], tops[i][1]);
+                pth.closePath();
+                st.fills.push([pth, fc.fillStyle, c.k]);
+            }
+            // Only the snow's top edge gets a line, and only where there is snow.
+            fc.strokeStyle = 'rgba(130,160,195,0.7)';
+            fc.lineWidth = 1;
+            fc.beginPath();
+            let pen = false;
+            tops.forEach(([x, y, th]) => {
+                if (th > 1.2) {
+                    if (pen) fc.lineTo(x, y);
+                    else {
+                        fc.moveTo(x, y);
+                        pen = true;
+                    }
+                } else pen = false;
+            });
+            fc.stroke();
         });
-        fc.stroke();
     });
     fc.restore();
 };
 
 /** Lays the snow on the star again, over frost and the like (else its bright edges show through). */
 export const relaySnow = (world: World) => {
-    const { fc, pres } = world,
+    const { fc, pres, onPiece } = world,
         st = own(world);
     if (!st.fills.length) return;
     fc.save();
     fc.globalAlpha = pres;
-    st.fills.forEach(([pth, col]) => {
-        fc.fillStyle = col;
-        fc.fill(pth);
-    });
+    st.fills.forEach(([pth, col, k]) =>
+        onPiece(fc, k, () => {
+            fc.fillStyle = col;
+            fc.fill(pth);
+        }),
+    );
     fc.restore();
     st.fills = [];
 };

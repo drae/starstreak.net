@@ -13,6 +13,7 @@ import { glint } from './glint.ts';
 import { ripple } from './ripple.ts';
 import { spin } from './spin.ts';
 import { splat } from './splat.ts';
+import { spotlight } from './spotlight.ts';
 import { tap } from './tap.ts';
 import { tide } from './tide.ts';
 import { tilt } from './tilt.ts';
@@ -35,10 +36,30 @@ export const makeMoves = (panes: readonly Pane[], picture: Picture, U: StarUnifo
     arc: arc(picture, U, root),
     constellation: constellation(panes, picture, U, root),
     splat: splat(picture, U, root),
+    spotlight: spotlight(panes, U),
 });
 
-/** Those that only play with no scene showing: the empty glass and the night sky ignore a scene's light. */
-export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat'];
+/** Those that only play with no scene showing: the empty glass, the night sky and the dark ignore a scene's light. */
+export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat', 'spotlight'];
+
+/** Their names in the menu. */
+export const MOVE_LABELS: Readonly<Record<MoveName | 'relief', string>> = {
+    tilt: 'Tilt',
+    breathe: 'Breathe',
+    tap: 'Tap',
+    ripple: 'Ripple',
+    flip: 'Flip',
+    spin: 'Spin',
+    dolly: 'Swing round',
+    glint: 'Glint',
+    arc: 'Sparks',
+    tide: 'Drain and fill',
+    constellation: 'Constellation',
+    splat: 'Splatter',
+    spotlight: 'Spotlight',
+    explode: 'Come apart',
+    relief: 'Rise',
+};
 
 /** The order the menu's run of them goes in, ending with its rise (the relief: see ../pose.ts). */
 export const STAR_RUN: readonly (MoveName | 'relief')[] = [
@@ -54,6 +75,7 @@ export const STAR_RUN: readonly (MoveName | 'relief')[] = [
     'tide',
     'constellation',
     'splat',
+    'spotlight',
     'explode',
     'relief',
 ];

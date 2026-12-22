@@ -6,6 +6,7 @@
 // The menu at the bottom right shows the other scenes and events out of season, or a tour of them all.
 import IdleStar from './IdleStar.astro';
 import { SCENES, YEAR_ORDER, runLabel } from '../seasons/scenes/index.ts';
+import { MOVE_LABELS, STAR_RUN } from '../seasons/star/moves/index.ts';
 
 // Through the year, from New Year to Christmas.
 const looks = YEAR_ORDER.map((id) => [id, SCENES[id]] as const);
@@ -60,11 +61,19 @@ const moments = [
                     <span class="sub">{m.sub}</span>
                 </button>
             ))}
+            <h4>Star motions</h4>
+            {STAR_RUN.map((id) => (
+                <button type="button" data-move={id}>
+                    {MOVE_LABELS[id]}
+                </button>
+            ))}
         </div>
     </div>
 </div>
 
 <script>
+    import type { MoveName } from '../seasons/star/moves/index.ts';
+
     const root = document.querySelector<HTMLElement>('.seasonal')!;
     const layers = () => [...root.querySelectorAll<HTMLCanvasElement>('canvas.layer')];
     const picker = root.querySelector<HTMLElement>('.picker')!;
@@ -204,6 +213,14 @@ const moments = [
                 open(false);
                 toggle.focus();
                 select(b.dataset.select!);
+            }),
+        );
+        // The star's motions play on whatever is showing: the scene stays as chosen.
+        menu.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((b) =>
+            b.addEventListener('click', () => {
+                open(false);
+                toggle.focus();
+                engine?.play(b.dataset.move as MoveName | 'relief');
             }),
         );
         document.addEventListener('pointerdown', (e) => !picker.contains(e.target as Node) && open(false), true);

@@ -166,7 +166,7 @@ let bulbArt: ReturnType<typeof makeArt> | undefined;
 const state = new WeakMap<World, ReturnType<typeof layOut>>();
 
 export const drawLights = (world: World) => {
-    const { fc, t, X, Y, proj, ringAt, tiltV } = world;
+    const { fc, t, X, Y, proj, onPiece, ringAt, tiltV } = world;
     let st = state.get(world);
     if (!st) state.set(world, (st = layOut(world.pieceAt)));
     const { pts, wires } = st;
@@ -206,16 +206,22 @@ export const drawLights = (world: World) => {
     fc.lineCap = fc.lineJoin = 'round';
     fc.strokeStyle = 'rgba(28,48,34,0.85)';
     fc.lineWidth = 1.5;
-    fc.beginPath();
-    wires.forEach((wire) => {
-        const ws = wire.map(at);
-        ws.forEach(([x, y], i) => {
-            if (i) fc.lineTo(x, y);
-            else fc.moveTo(x, y);
-        });
-    });
-    fc.stroke();
-    pts.forEach((p, i) => {
+    // (The strings are laid out piece by piece, so drawing them that way keeps their order.)
+    const ks = [...new Set(wires.map((wire) => wire[0].k))];
+    ks.forEach((k) =>
+        onPiece(fc, k, () => {
+            fc.beginPath();
+            wires.forEach((wire) => {
+                if (wire[0].k !== k) return;
+                wire.map(at).forEach(([x, y], i) => {
+                    if (i) fc.lineTo(x, y);
+                    else fc.moveTo(x, y);
+                });
+            });
+            fc.stroke();
+        }),
+    );
+    const drawBulb = (p: Bulb, i: number) => {
         const [x, y] = sp[i];
         const b = Math.min(
             1.35,
@@ -245,6 +251,13 @@ export const drawLights = (world: World) => {
             fc.fill();
         }
         fc.restore();
-    });
+    };
+    ks.forEach((k) =>
+        onPiece(fc, k, () =>
+            pts.forEach((p, i) => {
+                if (p.k === k) drawBulb(p, i);
+            }),
+        ),
+    );
     fc.restore();
 };

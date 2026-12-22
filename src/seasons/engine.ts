@@ -21,8 +21,10 @@ import { SCENES, lookFor } from './scenes/index.ts';
 import { makeSequence } from './sequence.ts';
 import { makeStanding } from './standing.ts';
 import { makeCaps } from './star/caps.ts';
+import { makeCovers } from './star/covers.ts';
 import { makeFrost } from './star/frost.ts';
 import { makeMoves } from './star/moves/index.ts';
+import type { MoveName } from './star/moves/index.ts';
 import { makePanes, tintPanes } from './star/panes.ts';
 import { readPicture } from './star/picture.ts';
 import { SH, SW } from './star/pieces.ts';
@@ -93,6 +95,7 @@ export class Seasons {
     private options: Options;
     private retry?: ReturnType<typeof setTimeout>;
     private raf = 0;
+    private asked: MoveName | 'relief' | null = null;
     private renderer?: WebGLRenderer;
 
     constructor(options: Options = {}) {
@@ -103,6 +106,11 @@ export class Seasons {
     setState(o: Partial<State>) {
         Object.assign(this.state, o);
         this.options.onState?.(this.state);
+    }
+
+    /** Plays one of the star's moves (or its rise) on the scene showing. */
+    play(name: MoveName | 'relief') {
+        this.asked = name;
     }
 
     /** Starts it, on three canvases one over another: behind the star, the star, and in front of it. */
@@ -209,7 +217,8 @@ export class Seasons {
                 .project(camera);
             return [(at.x + 1) * 0.5 * w, (1 - at.y) * 0.5 * h];
         };
-        const { update: turnStickers, onGlass } = makeStickers(panes, proj);
+        const { update: turnStickers, onGlass } = makeStickers(panes, proj),
+            { update: moveCovers, onPiece } = makeCovers(panes, camera, w, h);
 
         const gx = X(397),
             gy = Y(866),
@@ -249,6 +258,7 @@ export class Seasons {
             topY: picture.topY,
             starArt,
             onGlass,
+            onPiece,
             panes,
             caps: makeCaps(picture.painted),
             get shake() {
@@ -345,6 +355,8 @@ export class Seasons {
             last = now;
             world.t = t;
             world.dt = dt;
+            if (this.asked) seq.ask(this.asked);
+            this.asked = null;
             seq.play(now);
             const { ev, move } = seq,
                 rise = seq.rise(now),
@@ -423,6 +435,7 @@ export class Seasons {
             renderer.clear();
             renderer.render(stage, camera);
             turnStickers();
+            moveCovers();
             if (!hidden) {
                 standing.draw();
 
