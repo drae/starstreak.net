@@ -1,21 +1,18 @@
-// St George's Day.
-import { bloomsOf, drawBlooms, startBlooms } from '../elements/blooms.ts';
-import { breeze } from '../elements/breeze.ts';
-import { SPRING_SKY } from '../elements/daysky.ts';
-import { sizeOf } from '../elements/flowerheads.ts';
-import { SPRING_GRASS } from '../elements/ground.ts';
-import { drawPennant, resetPennant } from '../elements/pennant.ts';
-import { addStem, clearStems, drawStems, sortStems, stemsOf } from '../elements/stems.ts';
-import { pick, rand, smooth } from '../../lib/util.ts';
-import type { Bloom, Scene } from '../types.ts';
+// St George's Day: his banners in the mist of early morning, over a patch of grass with roses growing on it.
+import { fillGlow } from '../elements/backdrop.ts';
+import { raiseBanners, SUN } from '../elements/banner.ts';
+import { drawLanding, startLanding } from '../elements/landing.ts';
+import { drawRoses, plantRoses, rosesAt } from '../elements/roses.ts';
+import { pick, rand } from '../../lib/util.ts';
+import type { Scene } from '../types.ts';
 import type { World } from '../world.ts';
 
-// Red roses, seen face-on: [kind, petals, deeper].
-const ROSES: readonly Bloom[] = [
-    ['rose', '#e0283a', '#7a0a18'],
-    ['rose', '#d01c30', '#6a0814'],
-    ['rose', '#ea3a48', '#8a1020'],
-];
+// Rose petals: [light side, dark side].
+const PETALS = [
+    ['#e0283a', '#7a0a18'],
+    ['#d01c30', '#6a0814'],
+    ['#ea3a48', '#8a1020'],
+] as const;
 
 interface Petal {
     x: number;
@@ -30,88 +27,21 @@ interface Petal {
     c0: string;
     c1: string;
 }
-interface Leaf {
-    x: number;
-    y: number;
-    a: number;
-    r: number;
-    c: string;
-    ph: number;
-    born: number;
-}
-// For each engine running it: the rose bush's leaves, and the petals in the air.
-const state = new WeakMap<World, { bush: Leaf[] | null; petals: Petal[] }>();
-
-const makeBush = (world: World): Leaf[] => {
-    const { s } = world,
-        rs = stemsOf(world);
-    const x0 = Math.min(...rs.map((st) => st.at![0])) - 14 * s,
-        x1 = Math.max(...rs.map((st) => st.at![0])) + 14 * s,
-        yb = Math.max(...rs.map((st) => st.at![1]));
-    return Array.from({ length: 120 }, () => {
-        const u = rand(0, 1),
-            hh = Math.sqrt(Math.sin(Math.PI * u)) * rand(0.15, 1);
-        return {
-            x: x0 + (x1 - x0) * u,
-            y: yb - hh * 100 * s - rand(0, 6) * s,
-            a: rand(-1.4, 1.4) - Math.PI / 2,
-            r: rand(10, 16) * s,
-            c: pick(['#2f6a2a', '#3d7a32', '#285a24', '#4a8a3a']),
-            ph: rand(0, 6.3),
-            born: 0.8 + u * 2,
-        };
-    }).sort((a, b) => a.y - b.y);
-};
-
-// The rose bush's leaves: a loose mound of dark leaves round the stems' feet, growing in as they come up and
-// stirring in the breeze.
-const drawBush = (world: World, wind: number) => {
-    const { fc, s, t } = world,
-        own = state.get(world)!;
-    own.bush ??= makeBush(world);
-    own.bush.forEach((l) => {
-        const k = smooth((t - l.born) / 1.5);
-        if (k <= 0) return;
-        fc.save();
-        fc.translate(l.x + Math.sin(t * 1.6 + l.ph) * (1 + 3 * wind) * s, l.y);
-        fc.rotate(l.a + breeze(t, l.x) * 0.15 + wind * 0.3 * Math.sin(t * 8 + l.ph));
-        fc.scale(k, k);
-        fc.fillStyle = l.c;
-        fc.beginPath();
-        fc.ellipse(0, -l.r * 0.5, l.r * 0.45, l.r * 0.75, 0, 0, Math.PI * 2);
-        fc.fill();
-        fc.strokeStyle = 'rgba(20,50,15,0.5)';
-        fc.lineWidth = 0.6;
-        fc.beginPath();
-        fc.moveTo(0, 0);
-        fc.lineTo(0, -l.r * 1.1);
-        fc.stroke();
-        fc.restore();
-    });
-};
+// For each engine running it: the petals in the air.
+const state = new WeakMap<World, { petals: Petal[] }>();
 
 const drawPetals = (world: World, gustAmt: number) => {
-    const { fc, w, h, s, t, dt, on, proj } = world,
+    const { fc, w, h, s, t, dt, on } = world,
         own = state.get(world)!,
         pw = on('petals');
-    // Now and then a strong breeze: it lifts petals off the open roses, on the star and on the bush, and carries
-    // them away, tumbling.
+    // Now and then a strong breeze: it lifts petals off the open roses and carries them away, tumbling.
     if (pw > 0.05) {
-        const rate = 8 * gustAmt * gustAmt;
+        const rate = 11 * gustAmt * gustAmt;
         if (Math.random() < rate * dt) {
-            const open = bloomsOf(world).filter((f) => f.fl[0] === 'rose' && t > f.born + 1.4 && t < f.dies),
-                tips = stemsOf(world).filter((st) => st.tip && st.open > 0.6);
-            const src =
-                Math.random() < 0.5 && open.length
-                    ? (() => {
-                          const f = pick(open);
-                          return proj(f.k, f.sx, f.sy, 24);
-                      })()
-                    : tips.length
-                      ? pick(tips).tip
-                      : null;
+            const tips = rosesAt(world),
+                src = tips.length ? pick(tips) : null;
             if (src) {
-                const c = pick(ROSES);
+                const c = pick(PETALS);
                 own.petals.push({
                     x: src[0] + rand(-4, 4) * s,
                     y: src[1] + rand(-4, 4) * s,
@@ -122,8 +52,8 @@ const drawPetals = (world: World, gustAmt: number) => {
                     ph: rand(0, 6.3),
                     fl: rand(4, 9),
                     r: rand(5, 7.5) * s,
-                    c0: c[1],
-                    c1: c[2],
+                    c0: c[0],
+                    c1: c[1],
                 });
             }
         }
@@ -155,60 +85,60 @@ const drawPetals = (world: World, gustAmt: number) => {
     own.petals = own.petals.filter((p) => p.x < w + 30 && p.y < h + 30 && p.y > -40);
 };
 
+/** How strong the breeze is (0 to 1): it comes and goes. */
+const gustOf = ({ on, t }: World) => on('petals') * (0.7 + 0.3 * Math.sin(t * 1.4) ** 2);
+
 export const stgeorge: Scene = {
     id: 'stgeorge',
     label: "St George's Day",
     kind: 'occasion',
-    turf: SPRING_GRASS,
-    daySky: SPRING_SKY,
+    turf: {
+        base: '#9db566',
+        blobs: ['#8aa653', '#b7c67c', '#a5b45e'],
+        sway: 0.6,
+        grass: { n: 300, len: [5, 13], cols: ['#6f8f40', '#88a350', '#a3b566', '#5f8038'], wd: 1.1 },
+    },
+    daySky: [
+        [0, '#8fb4d6'],
+        [0.35, '#b9d0de'],
+        [0.6, '#e2dfcd'],
+        [0.76, '#f3e6c4'],
+        [0.9, '#f1ebd6'],
+        [1, '#edf0e4'],
+    ],
     events: [{ id: 'petals', label: 'breeze', dur: 9 }],
     when: 'On the site: 23 April',
-    alt: "Red roses opening on the star, a long St George's pennant flying from the edge of its top point, a rose bush in the grass below, and now and then a strong breeze that streams the pennant out and lifts petals off the roses",
+    alt: "St George's red cross on ivory, flying from spears in the golden mist of early morning: a long pennant either side of the star, and two shorter, swallow-tailed banners behind the left one, smaller and paler; a clump of red rose bushes on the grass on the left and one bush on the right, the low sun catching the edges of the star, rose petals coming down on it, and now and then a strong breeze that streams the banners out and carries petals away",
     shows: (d) => d.getMonth() === 3 && d.getDate() === 23,
-    blooms: ROSES,
+    // (About where the sun is in the mist.)
+    sunlight: { at: [SUN.x, 590], reach: 400, colour: '#ffe9ae', edges: 1, warmth: 0.7 },
 
+    props: raiseBanners,
     reset(world) {
-        const { gx, grx, groundAt } = world;
-        clearStems(world);
-        // A rose bush on the left of the ground: red roses on stems of different heights, close together.
-        (
-            [
-                [-0.76, 0.1, 70],
-                [-0.7, -0.25, 105],
-                [-0.66, 0.35, 60],
-                [-0.61, -0.05, 120],
-                [-0.56, 0.25, 85],
-                [-0.51, -0.3, 100],
-                [-0.47, 0.15, 65],
-            ] as const
-        ).forEach(([u, dep, len], i) => {
-            const x = gx + grx * (u + rand(-0.01, 0.01));
-            addStem(world, {
-                at: [x, groundAt(x, dep)],
-                kind: 'rose',
-                red: pick(ROSES).slice(1),
-                born: 1 + i * 0.35 + rand(0, 0.3),
-                len: len * rand(0.9, 1.1),
-                lean: rand(-0.12, 0.12),
-                bend: rand(-1, 1),
-                size: sizeOf('rose') * 0.85,
-            });
-        });
-        sortStems(world);
-        state.set(world, { bush: null, petals: [] });
-        resetPennant(world);
-        startBlooms(world);
+        state.set(world, { petals: [] });
+        plantRoses(world);
+        startLanding(world);
+    },
+    // Low, somewhere in the mist.
+    sun(world) {
+        const { bc, X, gy, gry, w, s, t } = world,
+            x = X(SUN.x),
+            y = gy - gry - SUN.up * s,
+            r = Math.max(340, w * 0.5),
+            a = 0.85 + 0.06 * Math.sin(t * 0.3),
+            glow = bc.createRadialGradient(x, y, 0, x, y, r);
+        glow.addColorStop(0, `rgba(255,250,228,${a})`);
+        glow.addColorStop(0.1, `rgba(255,243,208,${a * 0.8})`);
+        glow.addColorStop(0.4, `rgba(255,228,168,${a * 0.34})`);
+        glow.addColorStop(1, 'rgba(255,220,150,0)');
+        bc.fillStyle = glow;
+        fillGlow(bc, world, x, y, r);
     },
     onStar(world) {
-        const wind = world.on('petals');
-        drawBush(world, wind);
-        drawStems(world, wind);
-        drawBlooms(world, { blow: wind });
+        drawLanding(world, PETALS);
+        drawRoses(world, world.on('petals'));
     },
     ground(world) {
-        const gust = world.on('petals') * (0.7 + 0.3 * Math.sin(world.t * 1.4) ** 2);
-        // (On the top point.)
-        world.onPiece(world.fc, 1, () => drawPennant(world, gust));
-        drawPetals(world, gust);
+        drawPetals(world, gustOf(world));
     },
 };
