@@ -1,0 +1,56 @@
+// The star's own moves. To add one: write its file in this folder, then list it below (and in STAR_RUN, for the menu's run).
+import type { Group } from 'three';
+import type { Pane } from '../panes.ts';
+import type { Picture } from '../picture.ts';
+import type { StarUniforms } from '../uniforms.ts';
+import { breathe } from './breathe.ts';
+import { constellation } from './constellation.ts';
+import { dolly } from './dolly.ts';
+import { explode } from './explode.ts';
+import { flip } from './flip.ts';
+import { glint } from './glint.ts';
+import { ripple } from './ripple.ts';
+import { spin } from './spin.ts';
+import { splat } from './splat.ts';
+import { tap } from './tap.ts';
+import { tide } from './tide.ts';
+import { tilt } from './tilt.ts';
+
+export type Moves = ReturnType<typeof makeMoves>;
+export type MoveName = keyof Moves;
+
+/** All the moves, for a star (its panes, hung on root). */
+export const makeMoves = (panes: readonly Pane[], picture: Picture, U: StarUniforms, root: Group) => ({
+    flip: flip(panes),
+    ripple: ripple(U),
+    breathe: breathe(panes),
+    tilt: tilt(),
+    spin: spin(),
+    tap: tap(panes),
+    glint: glint(panes),
+    dolly: dolly(),
+    explode: explode(),
+    tide: tide(U),
+    constellation: constellation(panes, picture, U, root),
+    splat: splat(picture, U, root),
+});
+
+/** Those that only play with no scene showing: the empty glass and the night sky ignore a scene's light. */
+export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat'];
+
+/** The order the menu's run of them goes in, ending with its rise (the relief: see ../pose.ts). */
+export const STAR_RUN: readonly (MoveName | 'relief')[] = [
+    'tilt',
+    'breathe',
+    'tap',
+    'ripple',
+    'flip',
+    'spin',
+    'dolly',
+    'glint',
+    'tide',
+    'constellation',
+    'splat',
+    'explode',
+    'relief',
+];

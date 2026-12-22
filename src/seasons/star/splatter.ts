@@ -30,11 +30,6 @@ interface Drop {
     ox: number;
     oy: number;
 }
-/** How long the wipe takes, when the flicks start, and how long a blob is in the air (seconds). */
-export const SPL_WIPE = 1.7,
-    SPL_T0 = 1.9,
-    SPL_FLY = 0.09;
-
 export const makeSplatter = ({ piece }: Picture, U: StarUniforms) => {
     // The blobs in flight: a few discs reused, each coming in from in front of the star and off to one side and landing
     // where its splat starts (perspective shrinks it as it nears the glass). Shown at no strength on the first frame, so
