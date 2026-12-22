@@ -1,6 +1,7 @@
 // Remembrance Day: a field of poppies in the mist, under a still grey sky with a little light low behind the star. It is kept
 // quiet: petals drift down now and then, and the star only stirs (calm: see types.ts). At eleven o'clock on the day all of it
 // falls still for the two minutes' silence.
+import { today } from '../../lib/today.ts';
 import { fillGlow } from '../elements/backdrop.ts';
 import { drawField, drawPetals, plantField } from '../elements/poppies.ts';
 import { rand, smooth } from '../../lib/util.ts';
@@ -125,7 +126,7 @@ export const remembrance: Scene = {
     sky(world) {
         const { bc, w } = world,
             own = state.get(world)!,
-            dt = world.dt * (1 - stillness(new Date()));
+            dt = world.dt * (1 - stillness(today()));
         own.clock += dt;
         bc.save();
         own.clouds.forEach((c) => {
@@ -138,5 +139,5 @@ export const remembrance: Scene = {
     },
     afterGround: (world) => drawField(world, state.get(world)!.clock),
     // (None sets off that would still be in the air at eleven.)
-    particles: (world) => drawPetals(world, within(new Date(), -25, SILENCE) ? 0 : world.on('petals')),
+    particles: (world) => drawPetals(world, within(today(), -25, SILENCE) ? 0 : world.on('petals')),
 };

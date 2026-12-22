@@ -18,10 +18,10 @@ export const winter: Scene = {
     // (More from the side than most: the snowman has a bright side and a dark one.)
     keyFrom: [-900, 620, 420],
     events: [blizzard],
-    when: 'December–February',
+    when: '6th January–February',
     alt: 'The star with frost on its glass and snow settling on its edges, under a pale sun behind thin cloud, above a patch of snowy ground with drifts and a snowman, and now and then a blizzard',
     // (Christmas and New Year come first.)
-    shows: (d) => d.getMonth() === 11 || d.getMonth() <= 1,
+    shows: (d) => d.getMonth() <= 1,
 
     reset: (world) => startSnow(world),
     props(_, stand) {

@@ -73,6 +73,7 @@ const moments = [
 </div>
 
 <script>
+    import { today as now } from '../lib/today.ts';
     import type { MoveName } from '../seasons/star/moves/index.ts';
 
     const root = document.querySelector<HTMLElement>('.seasonal')!;
@@ -98,7 +99,7 @@ const moments = [
         }
         const { Seasons, SCENES: looks, lookFor } = engineModule;
         // (Kept up to date: on a page left open, the date's scene can change; see onState.)
-        let today = `${looks[lookFor(new Date())].label} (today)`;
+        let today = `${looks[lookFor(now())].label} (today)`;
         const autoItem = items.find((b) => b.dataset.select === 'auto')!;
         autoItem.textContent = today;
 
@@ -169,7 +170,7 @@ const moments = [
                     if (mode === 'tour') labelEl.textContent = label(s.look);
                     // The date's scene moved on (Christmas to Midwinter at 2pm on the 21st, say): the menu says so.
                     // (Only when it is the date's scene: switching back to auto from a tour reports the tour's scene first.)
-                    if (mode === 'auto' && s.look && s.look === lookFor(new Date())) {
+                    if (mode === 'auto' && s.look && s.look === lookFor(now())) {
                         today = `${looks[s.look].label} (today)`;
                         autoItem.textContent = today;
                         labelEl.textContent = today;

@@ -1,5 +1,6 @@
 // The sequence: which scene is showing and how much of it, its events, and the star's own moves and rise. It only decides;
 // the engine asks it each frame and draws what it says.
+import { today } from '../lib/today.ts';
 import { rand } from '../lib/util.ts';
 import { SEQ } from './config.ts';
 import { EVENTS, SCENES, lookFor } from './scenes/index.ts';
@@ -56,7 +57,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         aloneMoved = true;
     // The mode last seen; auto's scene (for the date it was when last chosen); how far through the tour it is.
     let mode: string | null = null,
-        autoLook = lookFor(new Date()),
+        autoLook = lookFor(today()),
         tourAt = 0;
     // The event playing, when the next is due, how many the scene has played, and one asked for (or 'relief', the star's rise).
     let ev: Playing | null = null,
@@ -94,7 +95,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
     /** The scene asked for is hushed now: it comes in, if it isn't, and stays, and nothing starts by itself (see types.ts). */
     const hushed = () => {
         const { look: id } = want();
-        return id !== null && (SCENES[id].hush?.(new Date()) ?? false);
+        return id !== null && (SCENES[id].hush?.(today()) ?? false);
     };
     /** A move that needs the star alone is asked for, or playing. */
     const solo = () => NO_SCENE.includes(asked ?? move?.name ?? '');
@@ -120,9 +121,12 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         }
     };
 
-    const startEvent = (t: number) => {
-        const { events } = SCENES[look!],
-            { id, dur, move: along } = events[evCount++ % events.length];
+    // chosen: the visitor asked for it.
+    const startEvent = (t: number, chosen = false) => {
+        const { events } = SCENES[look!];
+        if (!chosen)
+            for (let i = 1; i < events.length && events[evCount % events.length].skip?.(today()); i++) evCount++;
+        const { id, dur, move: along } = events[evCount++ % events.length];
         ev = { name: id, start: t, dur };
         if (along) {
             riseAt = null;
@@ -195,7 +199,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 else if (!W.cycle || (settled && ((now >= phaseEnd && aloneMoved) || hushed()))) {
                     // The date's scene, checked as it's chosen: so a page left open moves on (to Midwinter at 2pm on the
                     // 21st, say) at the next change of scene, without a reload.
-                    if ((mode || 'auto') === 'auto') W.look = autoLook = lookFor(new Date());
+                    if ((mode || 'auto') === 'auto') W.look = autoLook = lookFor(today());
                     if (W.look) {
                         if (W.look !== chosen) onLook((chosen = W.look));
                         phase = 'in';
@@ -290,7 +294,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 const i = SCENES[look!].events.findIndex((e) => e.id === pending);
                 if (i >= 0) evCount = i;
                 pending = null;
-                startEvent(t);
+                startEvent(t, true);
             }
             if (ev && t > ev.start + ev.dur) {
                 // After a blizzard the star shudders, its pieces pull apart a little, and the snow falls off (see elements/snow.ts).
@@ -303,7 +307,7 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
                 // (Nothing begins.)
             } else if (run) {
                 if (free() && t >= runNext) {
-                    if (run !== 'star' && phase === 'hold') runNext = t + startEvent(t).dur + 3;
+                    if (run !== 'star' && phase === 'hold') runNext = t + startEvent(t, true).dur + 3;
                     else if (run === 'star' && pres === 0) {
                         const name = STAR_RUN[runAt++ % STAR_RUN.length];
                         startMove(name, now);

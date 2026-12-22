@@ -1,5 +1,6 @@
 // New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. The snowman
 // has a party hat on.
+import { today } from '../../lib/today.ts';
 import { drawFireworks, fireLight, fireOnGround, fireworksOf, resetFireworks } from '../elements/fireworks.ts';
 import { SNOW } from '../elements/ground.ts';
 import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
@@ -112,7 +113,7 @@ export const newyear: Scene = {
         const t = ev.start,
             st = own(world),
             fireworks = fireworksOf(world);
-        const d = new Date(),
+        const d = today(),
             year = d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
         // The digits sit on an arc round the star's centre, from over the left arm, over the top point, to over the right arm.
         // (A flat arch in star pixels: there is little sky above the top point.)

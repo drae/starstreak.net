@@ -1,6 +1,7 @@
 // The seasonal star: the relief star in three.js with 2D layers behind and in front, and a scene for the date that
 // fades in and out. The scenes are in ./scenes/ (one file each), what they're made of (snow, fireworks, the sleigh…) in
 // ./elements/, the star's pieces and moves in ./star/, what plays when in sequence.ts, settings in config.ts.
+import { today } from '../lib/today.ts';
 import {
     Color,
     DirectionalLight,
@@ -102,7 +103,7 @@ export class Seasons {
 
     constructor(options: Options = {}) {
         this.options = options;
-        this.state = { look: lookFor(new Date()), mode: options.mode ?? 'auto' };
+        this.state = { look: lookFor(today()), mode: options.mode ?? 'auto' };
     }
 
     setState(o: Partial<State>) {

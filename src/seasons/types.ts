@@ -12,6 +12,8 @@ export interface SceneEvent {
     move?: MoveName;
     /** Set (on a scene's first event) if the scene comes in with it, each time. */
     opens?: boolean;
+    /** Whether it is left out just now, the scene going on to its next (unless it is asked for from the menu). */
+    skip?(d: Date): boolean;
     /** When it ends the star shudders, its pieces pulling apart a little. */
     shakes?: boolean;
 }
