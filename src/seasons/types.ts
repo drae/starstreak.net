@@ -14,6 +14,8 @@ export interface SceneEvent {
     opens?: boolean;
     /** Whether it is left out just now, the scene going on to its next (unless it is asked for from the menu). */
     skip?(d: Date): boolean;
+    /** How seldom it comes round: one time in so many (each time, if left out; and whenever it is asked for from the menu). */
+    oneIn?: number;
     /** When it ends the star shudders, its pieces pulling apart a little. */
     shakes?: boolean;
 }

@@ -7,6 +7,7 @@ import { EVENTS, SCENES, lookFor } from './scenes/index.ts';
 import { ALONE_ONLY, CALM, NO_SCENE, SCENE_ONLY, STAR_RUN } from './star/moves/index.ts';
 import type { MoveName } from './star/moves/index.ts';
 import { LOOP } from './star/pieces.ts';
+import type { SceneEvent } from './types.ts';
 
 /** Something playing: its name, when it started (seconds since its scene began) and how long it lasts. */
 export interface Playing<Name extends string = string> {
@@ -121,11 +122,20 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         }
     };
 
+    // How many times each of the seldom ones has come up (from anywhere in its round, so it isn't always the same wait).
+    const turns = new Map<string, number>();
+    /** Whether an event whose turn it is is left out this time. */
+    const passes = ({ id, oneIn, skip }: SceneEvent) => {
+        if (skip?.(today())) return true;
+        if (!oneIn) return false;
+        const n = turns.get(id) ?? Math.floor(rand(0, oneIn));
+        turns.set(id, n + 1);
+        return n % oneIn !== 0;
+    };
     // chosen: the visitor asked for it.
     const startEvent = (t: number, chosen = false) => {
         const { events } = SCENES[look!];
-        if (!chosen)
-            for (let i = 1; i < events.length && events[evCount % events.length].skip?.(today()); i++) evCount++;
+        if (!chosen) for (let i = 1; i < events.length && passes(events[evCount % events.length]); i++) evCount++;
         const { id, dur, move: along } = events[evCount++ % events.length];
         ev = { name: id, start: t, dur };
         if (along) {

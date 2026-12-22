@@ -1,6 +1,7 @@
 // Midwinter: dusk on the shortest day, the sun setting low on the left, the first stars, now and then an aurora or a few
 // shooting stars. The star has frost on its glass and snow on its edges.
-import { auroraReady, drawAurora, endAurora, prepareAurora } from '../elements/aurora.ts';
+import { prepareAurora } from '../elements/aurora.ts';
+import { auroraOnSnow, skyAurora } from '../elements/skyaurora.ts';
 import { fillGlow } from '../elements/backdrop.ts';
 import { drawFrost } from '../elements/frost.ts';
 import { SNOW } from '../elements/ground.ts';
@@ -9,15 +10,7 @@ import { fallSnow, lieSnow, relaySnow, startSnow } from '../elements/snow.ts';
 import { standDrift, standTree } from '../elements/snowprops.ts';
 import { rand } from '../../lib/util.ts';
 import type { Scene } from '../types.ts';
-import type { World } from '../world.ts';
 
-// For each engine running it: the aurora's own clock.
-const state = new WeakMap<World, { auT: number }>();
-const own = (world: World) => {
-    let st = state.get(world);
-    if (!st) state.set(world, (st = { auT: 0 }));
-    return st;
-};
 // The real sky, as it stands at 52°N on the Greenwich meridian at 17:00 GMT on 21 December (local sidereal time 23.02 h,
 // as nautical dusk ends), facing west, the way the sun sets on the left: the Summer Triangle sinking in the west (Altair
 // above the sunset, Vega, Deneb high), Hercules low, Polaris off to the right. The view turns so the sun, drawn on the
@@ -119,7 +112,7 @@ export const midwinter: Scene = {
     },
 
     sky(world) {
-        const { bc, w, h, H0, s, X, gy, gry, t, dt, ev, on, proj } = world;
+        const { bc, w, H0, s, X, gy, gry, t, ev, on, proj } = world;
         // The sun low on the left, half down behind the far edge of the snow, in a wide orange haze; a soft warm light
         // behind the star, so it glows.
         // The stars: each by how bright it is against the sky behind it, so at dusk only the brightest show low in the glow
@@ -222,40 +215,7 @@ export const midwinter: Scene = {
         bc.fillStyle = halo;
         fillGlow(bc, world, scx, scy, SR);
 
-        // The aurora (see aurora.ts): it fades in, brightens and quickens mid-event, and fades out.
-        const st = own(world),
-            au = on('aurora');
-        auroraReady();
-        if (au > 0.01) {
-            const fA = ev && ev.name === 'aurora' ? (t - ev.start) / ev.dur : 0.5,
-                surge = Math.exp(-(((fA - 0.55) / 0.14) ** 2));
-            st.auT += dt * (1 + 0.5 * surge);
-            const hz = gy - gry;
-            // Its light on the star, from above, and on the drift.
-            world.lamp = {
-                at: [470, -110],
-                reach: 330,
-                colour: [0.36, 1, 0.72],
-                glass: 0.7,
-                much: Math.min(1, au * (0.6 + 0.35 * surge)),
-            };
-            const cv = drawAurora(w, h, hz, st.auT, au * (0.85 + 0.3 * surge), world.quality);
-            if (cv) {
-                bc.save();
-                // The sky darkens behind it, to the deep blue of a night sky: between auroras it's dusk, the aurora brings
-                // the night (the user liked the deep sky with the aurora, less without).
-                const dk = bc.createLinearGradient(0, 0, 0, H0 * 0.8);
-                dk.addColorStop(0, `rgba(5,8,24,${0.62 * au})`);
-                dk.addColorStop(0.6, `rgba(10,14,38,${0.36 * au})`);
-                dk.addColorStop(1, 'rgba(14,20,46,0)');
-                bc.fillStyle = dk;
-                bc.fillRect(0, 0, w, H0 * 0.8);
-                bc.globalCompositeOperation = 'lighter';
-                bc.imageSmoothingQuality = 'high';
-                bc.drawImage(cv, 0, 0, w, hz);
-                bc.restore();
-            }
-        } else endAurora();
+        skyAurora(world);
 
         if (ev && ev.name === 'shooting') {
             // Shooting stars: a few, one after another, streaking down and to the left across the high sky.
@@ -326,7 +286,7 @@ export const midwinter: Scene = {
     onStar: lieSnow,
 
     front(world) {
-        const { fc, w, gx, gy, grx, gry, on, pres } = world;
+        const { fc, w, gy, gry, pres } = world;
         drawFrost(world);
         relaySnow(world);
         const haze = fc.createLinearGradient(0, gy - gry * 1.6, 0, gy + gry);
@@ -340,17 +300,7 @@ export const midwinter: Scene = {
         fc.fillRect(0, gy - gry * 1.6, w, gry * 2.6);
         fc.restore();
 
-        const au2 = on('aurora');
-        if (au2 <= 0.01) return;
-        fc.save();
-        fc.translate(gx, gy);
-        fc.scale(1, gry / grx);
-        const rg = fc.createRadialGradient(0, 0, 0, 0, 0, grx);
-        rg.addColorStop(0, `rgba(90,230,160,${0.05 * au2 * pres})`);
-        rg.addColorStop(1, 'rgba(90,230,160,0)');
-        fc.fillStyle = rg;
-        fc.fillRect(-grx, -grx, grx * 2, grx * 2);
-        fc.restore();
+        auroraOnSnow(world);
     },
 
     particles: fallSnow,
