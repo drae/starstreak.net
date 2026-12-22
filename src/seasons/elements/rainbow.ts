@@ -1,66 +1,88 @@
-// St Patrick's rainbow, its gold sliding down it.
+// St Patrick's rainbow: soft bands of light that sweep past the star, which catches their colours, and come down in the pot of gold.
 import { smooth } from '../../lib/util.ts';
 import type { World } from '../world.ts';
-import { dropCoin } from './gold.ts';
+import { heapAt } from './gold.ts';
 
 // For each engine running it: the rainbow drawn whole, for its size.
 const pics = new WeakMap<World, { c: HTMLCanvasElement; key: string }>();
 
-/** The rainbow, during its event. */
+// Its colours, from its inside (violet) to its outside (red), each running into the next.
+const LIGHT = [
+    '122,84,196',
+    '84,92,214',
+    '52,142,226',
+    '58,190,150',
+    '132,206,84',
+    '244,222,84',
+    '250,166,62',
+    '238,82,66',
+];
+/** How far it is from its middle to the middle of its band, and how wide that is (star pixels). */
+const RADIUS = 600,
+    WIDE = 92;
+
+/** How much of the rainbow there is now (0 to 1). */
+export const rainbowOn = ({ ev, t }: World) => {
+    if (ev?.name !== 'rainbow') return 0;
+    const f = (t - ev.start) / ev.dur;
+    return smooth(f / 0.22) * (1 - smooth((f - 0.78) / 0.22));
+};
+
+/** The rainbow, during its event: it comes out of the air, hangs there, and goes. */
 export const drawRainbow = (world: World) => {
-    const { bc, ev, t, dt, s, dpr, gx, gy, grx, gry } = world;
-    if (ev?.name !== 'rainbow') return;
-    // A rainbow sweeps in from the left behind the star, its right foot on the grass where the gold comes down; it
-    // holds, then fades.
-    const f = (t - ev.start) / ev.dur,
-        sweep = smooth(f / 0.25),
-        fade = 1 - smooth((f - 0.82) / 0.18);
-    const R = grx * 0.86,
-        cx = gx,
-        cy = gy + 6;
-    const BANDS = ['#e8413c', '#f39a2b', '#f6d43a', '#4fbf4f', '#3d8fe0', '#5b4fc8', '#9a5cc8'],
-        bw = 9 * s * 1.6;
-    // Drawn apart, whole, then faded out towards its feet so they melt into the grass, into a picture just its size,
-    // once; as it sweeps in, a wedge from its centre shows the part that is in (redrawing it every frame on a
-    // screen-sized layer made it step on a phone).
-    const ro = R + bw,
-        key = `${cx}|${cy}|${R}|${dpr}|${gry}`;
+    const much = rainbowOn(world);
+    if (much <= 0) return;
+    const { bc, s, dpr, gy, gry, starX, starY } = world,
+        [px, cy] = heapAt(world),
+        R = RADIUS * s,
+        // (Its foot straight down into the heap.)
+        cx = px - R,
+        wide = WIDE * s,
+        inner = R - wide / 2,
+        out = R + wide,
+        // (Down inside the pot, whose rim is before it.)
+        low = cy + 16 * s;
+    // Drawn whole, once for its size: a gradient from its middle out.
+    const key = `${cx}|${cy}|${R}|${dpr}`;
     let pic = pics.get(world);
     if (!pic || pic.key !== key) {
         const c = document.createElement('canvas');
-        c.width = Math.ceil(2 * ro * dpr);
-        c.height = Math.ceil(ro * dpr);
-        const rg = c.getContext('2d')!;
-        rg.setTransform(dpr, 0, 0, dpr, (ro - cx) * dpr, (ro - cy) * dpr);
-        rg.lineWidth = bw + 1;
-        BANDS.forEach((col, i) => {
-            rg.strokeStyle = col;
-            rg.beginPath();
-            rg.arc(cx, cy, R - i * bw, Math.PI, Math.PI * 2);
-            rg.stroke();
-        });
-        rg.globalCompositeOperation = 'destination-out';
-        const fm = rg.createLinearGradient(0, cy - R * 0.4, 0, cy - gry * 0.4);
-        fm.addColorStop(0, 'rgba(0,0,0,0)');
-        fm.addColorStop(1, 'rgba(0,0,0,1)');
-        rg.fillStyle = fm;
-        rg.fillRect(cx - ro, cy - R * 0.4, 2 * ro, ro);
+        c.width = Math.ceil(2 * out * dpr);
+        c.height = Math.ceil((out + low - cy) * dpr);
+        const g = c.getContext('2d')!;
+        g.setTransform(dpr, 0, 0, dpr, (out - cx) * dpr, (out - cy) * dpr);
+        const bow = g.createRadialGradient(cx, cy, 0, cx, cy, out),
+            at = (r: number, col: string, a: number) => bow.addColorStop(r / out, `rgba(${col},${a})`);
+        // The brighter sky inside it, brightest beside it.
+        at(0, '255,255,246', 0);
+        at(R * 0.5, '255,255,246', 0.06);
+        at(inner - wide * 0.2, '255,255,246', 0.26);
+        LIGHT.forEach((col, i) => at(inner + (wide * (i + 0.5)) / LIGHT.length, col, 0.74));
+        at(R + wide * 0.7, '238,82,66', 0);
+        g.fillStyle = bow;
+        g.fillRect(cx - out, cy - out, 2 * out, out + low - cy);
+        g.globalCompositeOperation = 'destination-out';
+        const all = () => g.fillRect(cx - out, cy - out, 2 * out, 2 * out);
+        // It has no far foot: it comes out of the sky high up, a little way left of the star.
+        const far = g.createLinearGradient(cx + R * 0.02, 0, cx - R * 0.66, 0);
+        [0, 0.12, 0.42, 0.74, 0.94, 1].forEach((a, i) => far.addColorStop(i / 5, `rgba(0,0,0,${a})`));
+        g.fillStyle = far;
+        all();
+        // And the bright sky inside it goes before it reaches the ground.
+        const down = g.createLinearGradient(0, cy - R * 0.72, 0, gy - gry);
+        down.addColorStop(0, 'rgba(0,0,0,0)');
+        down.addColorStop(0.5, 'rgba(0,0,0,0.3)');
+        down.addColorStop(1, 'rgba(0,0,0,1)');
+        g.fillStyle = down;
+        g.beginPath();
+        g.arc(cx, cy, inner - wide * 0.06, 0, Math.PI * 2);
+        g.clip();
+        all();
         pics.set(world, (pic = { c, key }));
     }
     bc.save();
-    bc.globalAlpha = 0.55 * fade;
-    if (sweep < 1) {
-        bc.beginPath();
-        bc.moveTo(cx, cy);
-        bc.arc(cx, cy, ro + 2, Math.PI, Math.PI + Math.PI * sweep);
-        bc.closePath();
-        bc.clip();
-    }
-    bc.drawImage(pic.c, cx - ro, cy - ro, 2 * ro, ro);
+    bc.globalAlpha = much;
+    bc.drawImage(pic.c, cx - out, cy - out, 2 * out, out + low - cy);
     bc.restore();
-    // Coins tumble from the foot of the rainbow into the pot and over the grass.
-    const slide = { cx, cy, r: R - 3 * bw };
-    if (sweep > 0.98 && f < 0.72 && Math.random() < dt * 30) {
-        dropCoin(world, slide);
-    }
+    world.bow = { at: [starX(cx), starY(cy)], r: RADIUS, wide: WIDE * 2.7, much };
 };

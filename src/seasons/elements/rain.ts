@@ -3,7 +3,6 @@
 import { clamp01, easeOut, pick, rand, smooth } from '../../lib/util.ts';
 import { SH } from '../star/pieces.ts';
 import type { World } from '../world.ts';
-import { bloom, bloomAt } from './blooms.ts';
 
 // A cumulus built from puffs: a flat-ish base row, a mound and a tower, with small puffs round the upper rim. They melt into
 // one another (a smooth union of spheres), are lit from the upper left with self-shadowing, and go grey underneath. It
@@ -217,25 +216,12 @@ interface Rain {
     /** Droplets left behind on the paint. */
     wake: { x: number; y: number; r: number; age: number; life: number; dead?: boolean }[];
     splashes: { x: number; y: number; age: number; big?: boolean }[];
-    /** This shower's drops on the paint so far, and the flowers they opened. */
-    hits: number;
-    blooms: number;
 }
 
 // For each engine running it: its rain.
 const state = new WeakMap<World, Rain>();
 /** No rain: as a scene begins. */
-export const startRain = (world: World) =>
-    void state.set(world, { drops: [], beads: [], wake: [], splashes: [], hits: 0, blooms: 0 });
-/** As a shower starts. */
-export const startShower = (world: World) => {
-    const st = state.get(world)!;
-    st.hits = st.blooms = 0;
-};
-/** After a shower: a couple of flowers more, if it opened few. */
-export const endShower = (world: World) => {
-    if (state.get(world)!.blooms < 2) for (let i = 0; i < 2; i++) bloom(world, world.t + 0.3 + i * 0.5);
-};
+export const startRain = (world: World) => void state.set(world, { drops: [], beads: [], wake: [], splashes: [] });
 
 export const drawRain = (world: World) => {
     const { fc, h, s, dpr, X, Y, starX, starY, t, dt, ev, gx, grx, groundAt, painted, starArt } = world,
@@ -279,8 +265,6 @@ export const drawRain = (world: World) => {
                     trail: [],
                     vy: 0,
                 });
-                st.hits++;
-                if (st.hits % 4 === 0 && st.blooms < 5 && bloomAt(world, d.sx, starY(d.ty))) st.blooms++;
                 return;
             }
             fc.moveTo(d.x, d.y - 9);

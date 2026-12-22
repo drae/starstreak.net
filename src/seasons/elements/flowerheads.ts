@@ -15,6 +15,7 @@ export type FlowerKind =
     | 'aster'
     | 'plume'
     | 'daffodil'
+    | 'tulip'
     | 'crocus';
 
 /** A flower's head: its kind, how it is turned, its own phase, and its colours where the kind comes in several. */
@@ -47,73 +48,18 @@ const SIZE: Record<FlowerKind, [number, number]> = {
     aster: [13, 16],
     plume: [20, 24],
     daffodil: [34, 40],
+    tulip: [27, 32],
     crocus: [26, 30],
 };
 /** A size for a head of this kind. */
 export const sizeOf = (kind: FlowerKind) => rand(...SIZE[kind]);
 
-// A thistle, upright at the origin, about 26 tall at k 1: a spiny green cup scaled like a pine cone, a fanned
-// purple tuft that grows as it opens (o), and, if leaves, two jagged spiny leaves either side of its foot.
-export const thistleHead = (
-    g: CanvasRenderingContext2D,
-    o: number,
-    k: number,
-    col: string,
-    mid: string,
-    leaves: boolean,
-) => {
+// A thistle, upright at the origin, about 26 tall at k 1: a spiny green cup scaled like a pine cone, and a
+// fanned purple tuft that grows as it opens (o).
+const thistleHead = (g: CanvasRenderingContext2D, o: number, k: number, col: string, mid: string) => {
     g.save();
     g.scale(k, k);
     g.lineCap = 'round';
-    if (leaves) {
-        // Side-on like the head, as on the Scottish emblem: a short stem below the cup, and two spiny leaves
-        // sweeping up and out from it, toothed along both edges.
-        g.strokeStyle = '#3f6a2e';
-        g.lineWidth = 2.2;
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.quadraticCurveTo(0.6, 6, 0, 11.5);
-        g.stroke();
-        [
-            [-1, 9],
-            [1, 6],
-        ].forEach(([sd, y0]) => {
-            const L = 15,
-                up = 0.55,
-                pts: [x: number, y: number, wd: number, tooth: number][] = [];
-            for (let i = 0; i <= 8; i++) {
-                const u = i / 8,
-                    cx2 = sd * L * u,
-                    cy2 = y0 - L * up * u * (1.3 - 0.3 * u),
-                    wd = 3.2 * Math.sin(Math.PI * Math.min(1, u * 1.15)) + 0.2;
-                pts.push([cx2, cy2, wd, i % 2]);
-            }
-            g.beginPath();
-            pts.forEach(([x2, y2, wd, tooth], i) => {
-                const ny2 = -wd - (tooth ? 1.8 : 0);
-                if (i) g.lineTo(x2 + sd * (tooth ? 1 : 0), y2 + ny2);
-                else g.moveTo(x2, y2 + ny2);
-            });
-            for (let i = pts.length - 1; i >= 0; i--) {
-                const [x2, y2, wd, tooth] = pts[i];
-                g.lineTo(x2 + sd * (tooth ? 0 : 1), y2 + wd + (tooth ? 0 : 1.6));
-            }
-            g.closePath();
-            const lg = g.createLinearGradient(0, y0 - 8, 0, y0 + 4);
-            lg.addColorStop(0, '#6a9a48');
-            lg.addColorStop(1, '#3a6428');
-            g.fillStyle = lg;
-            g.fill();
-            g.strokeStyle = '#2f5222';
-            g.lineWidth = 0.6;
-            g.stroke();
-            g.strokeStyle = 'rgba(210,230,180,0.6)';
-            g.lineWidth = 0.5;
-            g.beginPath();
-            pts.forEach(([x2, y2], i) => (i ? g.lineTo(x2, y2) : g.moveTo(x2, y2)));
-            g.stroke();
-        });
-    }
     // The tuft: a layer of deeper strands behind, then strands fanned up and out, deeper at the base and paler at
     // the tips, lit from the left (lighter there, deeper on the right).
     const sh = tone;
@@ -194,9 +140,9 @@ export const thistleHead = (
     g.restore();
 };
 
-// A shamrock's three heart-shaped leaflets, in g's current transform, each shaded deeper at its base, with a pale
-// midrib. ground: one in the grass (smaller, and no dark halo, which is there to lift it off the paint).
-export const cloverLeaves = (g: CanvasRenderingContext2D, col: string, mid: string, ground: boolean, L: number) => {
+// A shamrock's three heart-shaped leaflets, in g's current transform, each L long, shaded deeper at its base, with a pale
+// rim and midrib.
+export const cloverLeaves = (g: CanvasRenderingContext2D, col: string, mid: string, L: number) => {
     [0, 2.1, -2.1].forEach((a) => {
         g.save();
         g.rotate(a);
@@ -211,19 +157,9 @@ export const cloverLeaves = (g: CanvasRenderingContext2D, col: string, mid: stri
         g.bezierCurveTo(-L * 0.25, -L * 1.12, -L * 0.02, -L * 1.02, 0, -L * 0.8);
         g.bezierCurveTo(L * 0.02, -L * 1.02, L * 0.25, -L * 1.12, L * 0.45, -L * 0.95);
         g.bezierCurveTo(L * 0.8, -L * 0.5, L * 0.2, -L * 0.3, 0, 0);
-        // A soft dark halo and a pale rim, so they stand out on the paint.
-        // (A soft dark outline under the leaf, not a blurred shadow: much cheaper, especially on a phone.)
-        if (!ground) {
-            g.strokeStyle = 'rgba(10,40,20,0.22)';
-            g.lineWidth = 3.2;
-            g.stroke();
-            g.strokeStyle = 'rgba(10,40,20,0.3)';
-            g.lineWidth = 1.8;
-            g.stroke();
-        }
         g.fill();
-        g.strokeStyle = 'rgba(240,255,230,0.85)';
-        g.lineWidth = ground ? 0.6 : 0.9;
+        g.strokeStyle = 'rgba(240,255,230,0.6)';
+        g.lineWidth = 0.5;
         g.stroke();
         g.strokeStyle = 'rgba(220,250,210,0.6)';
         g.lineWidth = 0.7;
@@ -238,10 +174,10 @@ export const cloverLeaves = (g: CanvasRenderingContext2D, col: string, mid: stri
 // used from then on (three gradients and a dozen strokes for each of some twenty shamrocks, every frame, slowed
 // St Patrick's to a crawl on phones).
 const cloverCache = new Map<string, { c: HTMLCanvasElement; o: number; d: number }>();
-export const cloverHead = (g: CanvasRenderingContext2D, col: string, mid: string, ground: boolean, L: number) => {
+export const cloverHead = (g: CanvasRenderingContext2D, col: string, mid: string, L: number) => {
     const m = g.getTransform(),
         sb = Math.max(0.5, Math.round(Math.hypot(m.a, m.b) * 4) / 4);
-    const key = `${col}|${mid}|${ground}|${L}|${sb}`;
+    const key = `${col}|${mid}|${L}|${sb}`;
     let e = cloverCache.get(key);
     if (!e) {
         if (cloverCache.size > 100) cloverCache.clear();
@@ -250,7 +186,7 @@ export const cloverHead = (g: CanvasRenderingContext2D, col: string, mid: string
         c.width = c.height = R * 2;
         const cg = c.getContext('2d')!;
         cg.setTransform(sb, 0, 0, sb, R, R);
-        cloverLeaves(cg, col, mid, ground, L);
+        cloverLeaves(cg, col, mid, L);
         e = { c, o: -R / sb, d: (R * 2) / sb };
         cloverCache.set(key, e);
     }
@@ -319,6 +255,35 @@ const drawHeadLive = (st: Head, o: number, sz: number, g: CanvasRenderingContext
         g.ellipse(0, -T, w * 0.9, w * 0.28, 0, 0, Math.PI * 2);
         g.fill();
         g.restore();
+    } else if (st.kind === 'tulip') {
+        // An upright cup: two petals behind, one each side and one in front, their tips turning out a little as it opens.
+        const h = sz * 0.92 * (0.75 + 0.25 * o),
+            wd = sz * (0.2 + 0.1 * o);
+        (
+            [
+                [-0.5, 0.94, -0.28],
+                [0.5, 0.94, -0.28],
+                [-1, 0.98, 0],
+                [1, 0.98, 0],
+                [0, 0.86, 0.14],
+            ] as const
+        ).forEach(([side, k, light]) => {
+            const x = side * wd * (0.55 + 0.2 * o),
+                half = wd * (side ? 0.62 : 0.8);
+            const gr = g.createLinearGradient(0, 0, 0, -h);
+            gr.addColorStop(0, tone(st.col!, light - 0.3));
+            gr.addColorStop(0.5, light ? tone(st.col!, light) : st.col!);
+            gr.addColorStop(1, tone(st.col!, light + 0.2));
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.bezierCurveTo(x - half * 1.3, -h * 0.05, x - half * 1.25, -h * 0.7, x, -h * k);
+            g.bezierCurveTo(x + half * 1.25, -h * 0.7, x + half * 1.3, -h * 0.05, 0, 0);
+            g.fillStyle = gr;
+            g.fill();
+            g.strokeStyle = 'rgba(80,10,20,0.28)';
+            g.lineWidth = 0.6;
+            g.stroke();
+        });
     } else if (st.kind === 'crocus') {
         // An upright goblet of pointed petals that splay a little as it opens, the orange stigma showing.
         const h = sz * 0.72,
@@ -427,7 +392,7 @@ const drawHeadLive = (st: Head, o: number, sz: number, g: CanvasRenderingContext
         // A tall thistle's head, upright on its stem, swelling out of the bud as it opens rather than appearing whole.
         g.save();
         g.globalAlpha *= Math.min(1, o * 3);
-        thistleHead(g, o, (sz / 24) * (0.4 + 0.6 * o), st.col || '#a764cc', st.mid || '#5e2d82', false);
+        thistleHead(g, o, (sz / 24) * (0.4 + 0.6 * o), st.col || '#a764cc', st.mid || '#5e2d82');
         g.restore();
     } else if (st.kind === 'daisy') {
         // Ox-eye daisy: a ring of thin white petals and a domed yellow middle.

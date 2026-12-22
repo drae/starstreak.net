@@ -1,73 +1,42 @@
 // St Patrick's Day.
-import { drawBlooms, drawClover, startBlooms } from '../elements/blooms.ts';
-import { breeze } from '../elements/breeze.ts';
+import { drawClover, plantClover } from '../elements/clover.ts';
+import type { Patch } from '../elements/clover.ts';
 import { SPRING_SKY } from '../elements/daysky.ts';
-import { clearGold, drawGold, standPot } from '../elements/gold.ts';
+import { drawGlints, glowGold, potAt, standPot } from '../elements/gold.ts';
 import { SPRING_GRASS } from '../elements/ground.ts';
-import { drawRainbow } from '../elements/rainbow.ts';
-import { pick, rand } from '../../lib/util.ts';
-import type { Bloom, Scene } from '../types.ts';
-import type { World } from '../world.ts';
+import { drawRainbow, rainbowOn } from '../elements/rainbow.ts';
+import type { Scene } from '../types.ts';
 
-// Shamrocks: [kind, leaf, deeper].
-const SHAMROCKS: readonly Bloom[] = [
-    ['shamrock', '#52c95a', '#1f7a32'],
-    ['shamrock', '#66d46a', '#2a8a3a'],
-    ['shamrock', '#45bb50', '#18682a'],
+// Shamrocks: a big patch on the left, smaller ones across the front, and more about the feet of the pot of gold.
+const patches = (pot: number): readonly Patch[] => [
+    [-0.58, 0.1, 0.25, 0.42, 36],
+    [-0.12, 0.62, 0.13, 0.16, 13],
+    [0.25, 0.25, 0.12, 0.2, 13],
+    [pot - 0.2, 0.55, 0.11, 0.16, 14],
+    [pot, 0.86, 0.14, 0.1, 17],
 ];
-
-// Shamrocks dotted through the grass, swaying with the breeze: [across, depth, size, turn, looks].
-type Clover = [u: number, depth: number, size: number, spin: number, looks: Bloom];
-const makeClover = (): Clover[] =>
-    Array.from({ length: 16 }, () => [
-        rand(-0.85, 0.85),
-        rand(-0.4, 0.8),
-        rand(0.55, 0.85),
-        rand(0, 6),
-        pick(SHAMROCKS),
-    ]);
-// For each engine running it: its shamrocks in the grass.
-const state = new WeakMap<World, Clover[]>();
-const drawGrassClover = (world: World) => {
-    const { fc, s, t, gx, grx, groundAt } = world;
-    let clover = state.get(world);
-    if (!clover) state.set(world, (clover = makeClover()));
-    clover.forEach(([u, dep, size, spin, fl], i) => {
-        const x = gx + grx * u,
-            y = groundAt(x, dep);
-        // (None where the pot of gold stands.)
-        if (Math.abs(u - (0.86 - (3 * 9 * s * 1.6) / grx)) < 0.2) return;
-        fc.save();
-        fc.translate(x, y);
-        fc.rotate(Math.sin(t * 1.2 + spin) * 0.08 * breeze(t, x));
-        fc.translate(-x, -y);
-        drawClover(world, { born: 0.5 + i * 0.12, dies: 1e9, size, fl, spin }, x, y - 10 * s * size);
-        fc.restore();
-    });
-};
 
 export const stpatrick: Scene = {
     id: 'stpatrick',
     label: "St Patrick's Day",
     kind: 'occasion',
-    tint: ['#22b255', 0.12],
     turf: SPRING_GRASS,
     daySky: SPRING_SKY,
+    // (The sun is out of the picture: a rainbow is never on the same side as it.)
+    sunlight: { at: [820, -60], reach: 520, colour: '#fff3c8', edges: 0.9, warmth: 0.5 },
     events: [{ id: 'rainbow', label: 'rainbow', dur: 13 }],
     when: 'On the site: 17 March',
-    alt: 'Shamrocks opening on the star above grass dotted with shamrocks, and a rainbow that arcs behind it, gold coins sliding down it into a pot of gold on the grass',
+    alt: 'The star in spring sunshine above patches of shamrocks in the grass, a pot of gold standing among them, and now and then a rainbow that sweeps past the star, whose glass and edges catch its colours, and comes down in the gold, which lights up',
     shows: (d) => d.getMonth() === 2 && d.getDate() === 17,
-    blooms: SHAMROCKS,
 
+    keyFrom: [700, 620, 700],
     props: standPot,
-    reset(world) {
-        clearGold(world);
-        startBlooms(world);
-    },
+    reset: (world) => plantClover(world, patches(potAt(world))),
+    // (The gold always shines a little, and lights up when the rainbow comes down to it.)
+    afterGround: (world) => glowGold(world, 0.22 + 0.78 * rainbowOn(world)),
     behindEvents: drawRainbow,
-    onStar: (world) => drawBlooms(world),
     ground(world) {
-        drawGrassClover(world);
-        drawGold(world);
+        drawClover(world);
+        drawGlints(world, rainbowOn(world));
     },
 };

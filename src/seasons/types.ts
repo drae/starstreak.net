@@ -48,9 +48,6 @@ export interface Turf {
     grass?: { n: number; len: readonly [number, number]; cols: readonly string[]; wd: number; seeds?: number };
 }
 
-/** A flower opening on the star: [kind, petals, middle or deeper shade]. */
-export type Bloom = readonly [kind: string, petals: string, middle: string];
-
 export interface Scene {
     id: string;
     label: string;
@@ -103,8 +100,6 @@ export interface Scene {
     alt: string;
     /** Whether it is this scene's day (scenes are asked in DATE_ORDER, and the first to say yes shows). */
     shows: (d: Date) => boolean;
-    /** The flowers that open on the star. */
-    blooms?: readonly Bloom[];
     /** The night sky's gradient, top to bottom: [stop, colour]. */
     nightSky?: readonly (readonly [number, string])[];
     /** A colour multiplied into the star's glass at night (darker and cooler), so it sits in a dark sky. */

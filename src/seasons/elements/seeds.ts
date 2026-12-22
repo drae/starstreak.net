@@ -18,7 +18,7 @@ export const clearSeeds = (world: World) => void state.set(world, { seeds: [], e
 // When a breeze starting now reaches each clock: one or two go first, together, and the others join in later, one by one,
 // roughly from the left as it blows through.
 const reaches = (clocks: Stem[], start: number) => {
-    const at = clocks.map((st) => ({ st, x: st.at![0] + rand(-90, 90) })).sort((p, q) => p.x - q.x),
+    const at = clocks.map((st) => ({ st, x: st.at[0] + rand(-90, 90) })).sort((p, q) => p.x - q.x),
         first = Math.random() < 0.5 ? 1 : 2;
     let t = start + 1;
     return new Map(

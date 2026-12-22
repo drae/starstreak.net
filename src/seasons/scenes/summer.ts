@@ -1,40 +1,73 @@
 // Summer.
 import { fillGlow } from '../elements/backdrop.ts';
-import type { FlowerKind } from '../elements/flowerheads.ts';
-import { sizeOf } from '../elements/flowerheads.ts';
 import { drawInsects, sendButterflies, startBees } from '../elements/insects.ts';
-import { addStem, clearStems, drawStems, plantOnStar, scatter } from '../elements/stems.ts';
-import { rand } from '../../lib/util.ts';
+import { drawLanding, startLanding } from '../elements/landing.ts';
+import { drawTufts, plantMeadow } from '../elements/meadow.ts';
+import type { Meadow } from '../elements/meadow.ts';
+import { drawStems } from '../elements/stems.ts';
 import type { Scene } from '../types.ts';
-import type { World } from '../world.ts';
 
-// Tall flowers in the long grass.
-const plantMeadow = (world: World) => {
-    const { gy, gry } = world;
-    const kinds: FlowerKind[] = [
-        'poppy',
-        'daisy',
-        'echinacea',
-        'rudbeckia',
-        'cornflower',
-        'daisy',
-        'poppy',
-        'echinacea',
-        'rudbeckia',
-    ];
-    scatter(world, kinds, 34, 0.75).forEach(({ x, y, kind }, i) => {
-        const back = (gy - y) / gry;
-        addStem(world, {
-            at: [x, y],
-            kind,
-            born: 1 + i * 0.45 + rand(0, 0.3),
-            len: rand(85, 185) * (1 + 0.15 * back),
-            lean: rand(-0.12, 0.12),
-            bend: rand(-1, 1),
-            size: sizeOf(kind) * (1.05 - 0.12 * back),
-        });
-    });
+// A big drift on the left, a smaller one on the right, and a few low ones before the star.
+const MEADOW: Meadow = {
+    drifts: [
+        {
+            u: -0.63,
+            depth: 0.1,
+            wide: 0.25,
+            deep: 0.55,
+            tall: 205,
+            kinds: [
+                'poppy',
+                'daisy',
+                'cornflower',
+                'poppy',
+                'daisy',
+                'poppy',
+                'cornflower',
+                'daisy',
+                'poppy',
+                'daisy',
+                'cornflower',
+                'poppy',
+                'daisy',
+                'poppy',
+                'cornflower',
+                'daisy',
+            ],
+            tufts: 6,
+        },
+        {
+            u: 0.68,
+            depth: 0.15,
+            wide: 0.18,
+            deep: 0.45,
+            tall: 176,
+            kinds: [
+                'echinacea',
+                'rudbeckia',
+                'echinacea',
+                'daisy',
+                'rudbeckia',
+                'echinacea',
+                'rudbeckia',
+                'echinacea',
+                'daisy',
+                'rudbeckia',
+            ],
+            tufts: 4,
+        },
+        { u: 0.14, depth: 0.72, wide: 0.13, deep: 0.1, tall: 58, kinds: ['daisy', 'daisy', 'cornflower'], tufts: 2 },
+    ],
+    greens: ['#4d7f31', '#456f30', '#5f963a', '#78aa49', '#95bd5c'],
 };
+const PETALS = [
+    ['#e0382a', '#8f1a22'],
+    ['#cf2c20', '#84161c'],
+    ['#fbfbf4', '#d9d6c8'],
+    ['#d982bd', '#94407c'],
+] as const;
+/** Where the sun is (star pixels). */
+const SUN = [585, 128] as const;
 
 export const summer: Scene = {
     id: 'summer',
@@ -59,24 +92,25 @@ export const summer: Scene = {
         [0.82, '#e4eef0'],
         [1, '#f3ead2'],
     ],
+    // (From where the sun is.)
+    sunlight: { at: SUN, reach: 380, colour: '#fff0bd', edges: 1, warmth: 0.6 },
     events: [{ id: 'butterfly', label: 'butterflies', dur: 12 }],
     when: 'On the site: June to August',
-    alt: 'The star under a summer sky with the sun at the top right, small flowers on the star and tall flowers in long grass below, all swaying in a breeze, bees visiting them, and now and then butterflies landing',
+    alt: 'The star under a summer sky with the sun at the top right, its light catching the edges of the star, wild flowers in drifts in the long grass below, swaying in a breeze, bees visiting them, petals coming down on the star, and now and then butterflies',
     shows: (d) => d.getMonth() >= 5 && d.getMonth() <= 7,
 
     reset(world) {
-        clearStems(world);
-        plantOnStar(world);
+        plantMeadow(world, MEADOW);
+        startLanding(world);
         startBees(world);
-        plantMeadow(world);
     },
     onEvent: sendButterflies,
     sun(world) {
         const { bc, X, Y, s, t } = world;
         // The sun, top right and partly behind the star like the moon: no rays or face, just a white-hot disc, a soft bloom
         // and a wide warm haze around it, breathing very slightly.
-        const mx = X(585),
-            my = Y(128),
+        const mx = X(SUN[0]),
+            my = Y(SUN[1]),
             R = 88 * s,
             br = 1 + 0.025 * Math.sin(t * 0.7);
         const haze = bc.createRadialGradient(mx, my, R * 0.6, mx, my, R * 7.5 * br);
@@ -104,7 +138,9 @@ export const summer: Scene = {
         bc.fill();
     },
     onStar(world) {
+        drawTufts(world);
         drawStems(world);
+        drawLanding(world, PETALS);
         drawInsects(world);
     },
 };

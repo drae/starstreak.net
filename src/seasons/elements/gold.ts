@@ -1,47 +1,16 @@
-// The pot of gold at the rainbow's foot, and the coins that drop into it.
+// The pot of gold at the rainbow's foot, and its glow.
 import { CylinderGeometry, Group, LatheGeometry, Mesh, SphereGeometry, Vector2 } from 'three';
-import { clamp01, easeOutBack, rand } from '../../lib/util.ts';
+import { rand } from '../../lib/util.ts';
 import { bake, std } from '../props.ts';
 import type { Stand } from '../types.ts';
 import type { World } from '../world.ts';
 
-/** The rainbow's band the coins slide down: part of a circle. */
-interface Arc {
-    cx: number;
-    cy: number;
-    r: number;
-}
-interface Coin {
-    /** Sliding down the rainbow, at angle th, turning at om; null once it is off its foot. */
-    slide: Arc | null;
-    th: number;
-    om: number;
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    spin: number;
-    vs: number;
-    /** The height on the page where it comes to lie. */
-    gy: number;
-    rest: boolean;
-    hit?: boolean;
-    age: number;
-    alpha: number;
-}
-interface Gold {
-    coins: Coin[];
-    /** A coin, face on, drawn once at the size it shows (sb). */
-    pic?: { c: HTMLCanvasElement; sb: number; o: number; d: number };
-}
-
-// For each engine running it: its coins.
-const state = new WeakMap<World, Gold>();
-/** No coins: as the scene begins. */
-export const clearGold = (world: World) => void state.set(world, { coins: [], pic: state.get(world)?.pic });
-
-// Where the pot stands, across the page.
-const potX = ({ gx, grx, s }: World) => gx + grx * 0.86 - 3 * 9 * s * 1.6;
+/** How far right of the star's middle the pot stands, and how big it is (star pixels, and star pixels to a unit). */
+const ACROSS = 398;
+/** The same across the ground (-1 to 1). */
+export const potAt = ({ s, grx }: World) => (ACROSS * s) / grx;
+const SIZE = 1.62,
+    DEPTH = 0.3;
 
 const makePot = () => {
     // The pot of gold at the rainbow's foot: an iron cauldron on three stubby legs, heaped with gold coins.
@@ -130,153 +99,92 @@ const makePot = () => {
     ].forEach(([x2, z2, n]) => {
         for (let k = 0; k < n; k++) coin(x2 + rand(-1, 1), 1 + k * 1.7, z2 + rand(-1, 1), 0, 0);
     });
-    // Merged into one mesh per material (a couple of hundred coins would otherwise be as many draws, twice over
-    // with the shadows: the main cost of this scene on a phone).
     // Merged into one mesh per material (a couple of hundred coins would otherwise be as many draws, twice over with the
     // shadows: the main cost of this scene on a phone).
     const baked = bake(pot);
     baked.traverse((o) => {
         if (o instanceof Mesh) o.castShadow = true;
     });
-    baked.scale.setScalar(0.001);
     return baked;
 };
 
-/** The pot, popping up for the rainbow. */
-export const standPot = ({ grx, s }: World, stand: Stand) => {
+/** The pot. */
+export const standPot = ({ s }: World, stand: Stand) => {
     const pot = makePot();
-    let up = 0;
-    stand(pot, 397 + (grx * 0.86 - 3 * 9 * s * 1.6) / s, {
-        depth: 0.3,
-        shadow: 44 * s,
-        step(world, dt) {
-            // Up with a bounce once the rainbow is in; down again when its gold has gone.
-            const { ev, t } = world,
-                rainbow = ev?.name === 'rainbow' && t > ev.start + ev.dur * 0.2,
-                want = rainbow || state.get(world)?.coins.length ? 1 : 0;
-            up += (want - up) * Math.min(1, dt * 5);
-            const k = want ? easeOutBack(clamp01(up)) : up;
-            pot.scale.setScalar(Math.max(0.001, k * 1.5));
-        },
-    });
+    pot.scale.setScalar(SIZE);
+    pot.rotation.z = 0.05;
+    stand(pot, 397 + ACROSS, { depth: DEPTH, shadow: 60 * s });
 };
 
-/** A coin sets off down the rainbow. */
-export const dropCoin = (world: World, slide: Arc) => {
-    state.get(world)!.coins.push({
-        slide,
-        th: Math.PI * rand(1.7, 1.76),
-        om: 0.25,
-        x: 0,
-        y: 0,
-        vx: 0,
-        vy: 0,
-        spin: rand(0, 6),
-        vs: rand(8, 16),
-        rest: false,
-        age: 0,
-        gy: world.Y(rand(862, 892)),
-        alpha: 1,
-    });
+/** The heap's middle, on the page. */
+export const heapAt = ({ gx, s, groundAt }: World) => {
+    const x = gx + ACROSS * s;
+    return [x, groundAt(x, DEPTH) - 66 * SIZE * s] as const;
 };
 
-export const drawGold = (world: World) => {
-    const { fc, s, Y, t, dt, ev } = world,
-        st = state.get(world)!;
-    // Where the pot of gold (a prop, popping up for the rainbow) has its mouth.
-    const px = potX(world),
-        py = Y(884);
-    // The coins: falling and spinning, bouncing once, then lying in the grass and glinting until they fade.
-    st.coins.forEach((c) => {
-        c.age += dt;
-        if (c.slide) {
-            // Down the rainbow, faster and faster, then off its foot.
-            const A = c.slide;
-            c.om += dt * 1.1;
-            c.th += c.om * dt;
-            c.spin += c.vs * dt * 0.5;
-            c.x = A.cx + Math.cos(c.th) * A.r;
-            c.y = A.cy + Math.sin(c.th) * A.r;
-            if (c.th > Math.PI * 1.9) {
-                // Off the foot, aimed so that it drops onto the heap.
-                c.slide = null;
-                c.vy = Math.cos(c.th) * c.om * A.r * 0.6;
-                c.x += rand(-4, 4) * s;
-                const g2 = 520 * s,
-                    dy = Math.max(4 * s, py - 90 * s - c.y),
-                    tf = (-c.vy + Math.sqrt(c.vy * c.vy + 2 * g2 * dy)) / g2;
-                c.vx = (px + rand(-25, 25) * s - c.x) / Math.max(0.15, tf);
-            }
-        } else if (!c.rest) {
-            c.vy += 520 * s * dt;
-            c.x += c.vx * dt;
-            c.y += c.vy * dt;
-            c.spin += c.vs * dt;
-            // Onto the heap, and off it again: the pot is overflowing, so they tumble on over the rim onto the grass.
-            if (!c.hit && Math.abs(c.x - px) < 50 * s && c.y > py - 100 * s && c.y < py - 80 * s && c.vy > 0) {
-                c.hit = true;
-                c.vy = -rand(80, 170) * s;
-                c.vx = Math.random() < 0.7 ? -rand(50, 140) * s : rand(15, 45) * s;
-                c.gy = Y(rand(872, 900));
-            } else if (c.y > c.gy) {
-                if (c.vy > 140 * s) {
-                    c.vy *= -0.35;
-                    c.vx *= 0.6;
-                    c.y = c.gy;
-                } else {
-                    c.rest = true;
-                    c.y = c.gy;
-                }
-            }
+/** The gold's glow on the grass and the star, so much of it (0 to 1). (Behind the star.) */
+export const glowGold = (world: World, much: number) => {
+    if (much <= 0) return;
+    const { bc, s, t, gx, groundAt, starX, starY } = world,
+        [x, y] = heapAt(world),
+        shimmer = much * (0.93 + 0.07 * Math.sin(t * 2.1) * Math.sin(t * 3.7)),
+        foot = groundAt(gx + ACROSS * s, DEPTH),
+        glow = (cx: number, cy: number, r: number, flat: number, a: number) => {
+            bc.save();
+            bc.translate(cx, cy);
+            bc.scale(r, r * flat);
+            const g = bc.createRadialGradient(0, 0, 0, 0, 0, 1);
+            g.addColorStop(0, `rgba(255,214,96,${a})`);
+            g.addColorStop(0.45, `rgba(255,206,84,${a * 0.42})`);
+            g.addColorStop(1, 'rgba(255,200,70,0)');
+            bc.fillStyle = g;
+            bc.fillRect(-1, -1, 2, 2);
+            bc.restore();
+        };
+    glow(x, foot, 290 * s, 0.24, 0.95 * shimmer);
+    glow(x, y, 240 * s, 1, 0.85 * shimmer);
+    world.lamp = { at: [starX(x), starY(y)], reach: 190, colour: [1, 0.83, 0.42], much: 0.95 * shimmer };
+};
+
+/** Glints on the gold: always some, and more and brighter with the rainbow on it (much, 0 to 1). */
+export const drawGlints = (world: World, much: number) => {
+    const { fc: g, s, t } = world,
+        [x, y] = heapAt(world),
+        k = SIZE * s;
+    // (Each in its own time comes and goes, and is then somewhere else.)
+    for (let i = 0; i < 11; i++) {
+        // (The last few are only there for the rainbow.)
+        const here = i < 6 ? 0.8 + 0.2 * much : much,
+            turn = t * (0.62 + 0.05 * (i % 3)) + i * 0.37,
+            n = Math.floor(turn),
+            f = (turn - n) / 0.5;
+        if (f >= 1 || here <= 0.01) continue;
+        const a = Math.sin(Math.PI * f) * here,
+            hash = (q: number) => {
+                const v = Math.sin(n * 91.7 + i * 37.3 + q * 17.1) * 43758.5;
+                return v - Math.floor(v);
+            },
+            r = (9 + 10 * hash(3)) * k * (0.45 + 0.55 * a),
+            across = hash(1) * 2 - 1;
+        g.save();
+        // (On the heap: lower towards its sides.)
+        g.translate(x + across * 36 * k, y + (across * across * 13 - 15 + 17 * hash(2)) * k);
+        g.globalAlpha = a;
+        const halo = g.createRadialGradient(0, 0, 0, 0, 0, r * 0.75);
+        halo.addColorStop(0, 'rgba(255,255,244,0.95)');
+        halo.addColorStop(0.3, 'rgba(255,246,190,0.5)');
+        halo.addColorStop(1, 'rgba(255,236,150,0)');
+        g.fillStyle = halo;
+        g.fillRect(-r, -r, r * 2, r * 2);
+        g.rotate(0.2 + f * 0.3);
+        g.fillStyle = '#fffef2';
+        g.beginPath();
+        for (let q = 0; q < 8; q++) {
+            const b = (q * Math.PI) / 4,
+                d = q % 2 ? r * 0.12 : r;
+            g.lineTo(Math.cos(b) * d, Math.sin(b) * d);
         }
-        const fadeC = ev && ev.name === 'rainbow' ? 1 : clamp01(1 - (c.age - 2) / 2);
-        c.alpha = fadeC;
-    });
-    st.coins = st.coins.filter((c) => c.alpha > 0.01);
-    if (st.coins.length > 260) st.coins.splice(0, st.coins.length - 260);
-    // One coin, face on, drawn once at the size it shows; each coin is that picture turned and squashed by its spin
-    // (a couple of hundred coins, each three paths, every frame, was the main cost of the rainbow on a phone).
-    const r = 6.5 * s;
-    if (st.coins.length) {
-        const m = fc.getTransform(),
-            sb = Math.max(0.5, Math.round(Math.hypot(m.a, m.b) * r * 4) / 4);
-        if (!st.pic || st.pic.sb !== sb) {
-            const R = Math.ceil(sb * 1.15),
-                c = document.createElement('canvas');
-            c.width = c.height = R * 2;
-            const cg = c.getContext('2d')!;
-            cg.setTransform(sb, 0, 0, sb, R, R);
-            cg.fillStyle = '#e8b424';
-            cg.beginPath();
-            cg.arc(0, 0, 1, 0, Math.PI * 2);
-            cg.fill();
-            cg.strokeStyle = '#9a6c08';
-            cg.lineWidth = 0.8 / r;
-            cg.stroke();
-            cg.fillStyle = '#fbe27a';
-            cg.beginPath();
-            cg.arc(-0.15, -0.15, 0.6, 0, Math.PI * 2);
-            cg.fill();
-            st.pic = { c, sb, o: -R / sb, d: (R * 2) / sb };
-        }
+        g.fill();
+        g.restore();
     }
-    const cp = st.pic!;
-    st.coins.forEach((c) => {
-        const sq = c.rest ? 0.45 : Math.abs(Math.cos(c.spin)) * 0.9 + 0.1;
-        fc.save();
-        fc.globalAlpha = c.alpha;
-        fc.translate(c.x, c.y);
-        fc.save();
-        fc.rotate(c.rest ? 0 : c.spin * 0.3);
-        fc.scale(r, r * sq);
-        fc.drawImage(cp.c, cp.o, cp.o, cp.d, cp.d);
-        fc.restore();
-        if (Math.sin(t * 3 + c.x) > 0.96) {
-            fc.fillStyle = 'rgba(255,255,240,0.9)';
-            fc.beginPath();
-            fc.arc(-r * 0.3, -r * 0.3 * sq, 1.6, 0, Math.PI * 2);
-            fc.fill();
-        }
-        fc.restore();
-    });
 };

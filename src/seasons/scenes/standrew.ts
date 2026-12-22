@@ -1,17 +1,50 @@
 // St Andrew's Day.
-import { drawBlooms, startBlooms } from '../elements/blooms.ts';
-import { sizeOf } from '../elements/flowerheads.ts';
 import { drawJets } from '../elements/jets.ts';
-import { addStem, clearStems, drawStems, sortStems } from '../elements/stems.ts';
+import { drawTufts, plantMeadow } from '../elements/meadow.ts';
+import type { Meadow } from '../elements/meadow.ts';
+import { drawPaleSun } from '../elements/palesun.ts';
+import { drawStems } from '../elements/stems.ts';
 import { pick, rand } from '../../lib/util.ts';
-import type { Bloom, Scene } from '../types.ts';
+import type { Scene } from '../types.ts';
 
-// Thistles: [kind, tuft, deeper].
-const THISTLES: readonly Bloom[] = [
-    ['thistle', '#a764cc', '#5e2d82'],
-    ['thistle', '#bb7fdc', '#6a3592'],
-    ['thistle', '#9452bc', '#4e2470'],
-];
+/** Thistles' colours: [tuft, deeper]. */
+const THISTLES = [
+    ['#a764cc', '#5e2d82'],
+    ['#bb7fdc', '#6a3592'],
+    ['#9452bc', '#4e2470'],
+] as const;
+// A tall drift of them on the left, a smaller one on the right, and one or two low before the star.
+const MEADOW: Meadow = {
+    drifts: [
+        {
+            u: -0.62,
+            depth: 0.05,
+            wide: 0.24,
+            deep: 0.5,
+            tall: 200,
+            kinds: Array.from({ length: 9 }, () => 'thistle' as const),
+            tufts: 6,
+        },
+        {
+            u: 0.68,
+            depth: 0.12,
+            wide: 0.17,
+            deep: 0.42,
+            tall: 150,
+            kinds: Array.from({ length: 5 }, () => 'thistle' as const),
+            tufts: 4,
+        },
+        { u: 0.12, depth: 0.7, wide: 0.1, deep: 0.08, tall: 66, kinds: ['thistle', 'thistle'], tufts: 2 },
+    ],
+    greens: ['#57683a', '#4f5e36', '#71824a', '#8b9557', '#a8ab6c'],
+    grown() {
+        const [col, mid] = pick(THISTLES);
+        return { faces: 1, bend: rand(-0.6, 0.6), col, mid };
+    },
+};
+
+/** Where the sun is (star pixels): low, as it is all day there so late in the year, and under the jets' trails. */
+const SUN = [742, 556] as const;
 
 export const standrew: Scene = {
     id: 'standrew',
@@ -29,45 +62,19 @@ export const standrew: Scene = {
         [0.82, '#c2d6e8'],
         [1, '#e6e8e0'],
     ],
+    sunlight: { at: SUN, reach: 400, colour: '#fff6e4', edges: 1, warmth: 0.5 },
     events: [{ id: 'saltire', label: 'saltire in the sky', dur: 16 }],
     when: 'On the site: 30 November',
-    alt: 'Thistles opening on the star under a deep blue sky, a clump of tall thistles in the grass below, and two jets crossing high above whose white contrails draw a saltire across the blue',
+    alt: 'The star under a deep blue sky, a small pale sun low on the right catching its edges, tall thistles in drifts in the grass below, and two jets crossing high above whose white contrails draw a saltire across the blue',
     shows: (d) => d.getMonth() === 10 && d.getDate() === 30,
-    blooms: THISTLES,
 
     reset(world) {
-        const { gx, grx, groundAt } = world;
-        clearStems(world);
-        // A clump of tall thistles on the left of the ground, where the other scenes' clumps stand.
-        (
-            [
-                [-0.76, 0.15, 115],
-                [-0.68, -0.3, 150],
-                [-0.6, 0.35, 100],
-                [-0.53, -0.05, 135],
-                [-0.46, 0.25, 110],
-            ] as const
-        ).forEach(([u, dep, len], i) => {
-            const x = gx + grx * (u + rand(-0.01, 0.01)),
-                c = pick(THISTLES);
-            addStem(world, {
-                at: [x, groundAt(x, dep)],
-                kind: 'thistle',
-                col: c[1],
-                mid: c[2],
-                born: 1.2 + i * 0.4,
-                len: len * rand(0.92, 1.08),
-                lean: rand(-0.08, 0.08),
-                bend: rand(-0.6, 0.6),
-                size: sizeOf('thistle'),
-            });
-        });
-        sortStems(world);
-        startBlooms(world);
+        plantMeadow(world, MEADOW);
     },
+    sun: (world) => drawPaleSun(world, SUN, 46, '244,244,236', 0.95),
     sky: drawJets,
     onStar(world) {
+        drawTufts(world);
         drawStems(world);
-        drawBlooms(world);
     },
 };
