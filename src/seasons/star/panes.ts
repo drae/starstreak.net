@@ -12,6 +12,7 @@ import {
     Vector2,
     Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp01 } from '../../lib/util.ts';
 import { GLASS, GLASS_NIGHT, RIM } from '../config.ts';
 import { NSHIFT, RIPFN, TIDE, TIDE_HEAD, VSHIFT } from '../shaders.ts';
@@ -123,6 +124,8 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
         [{ tex }, ...layers].forEach((L, b) => {
             const geo = new PlaneGeometry(bw, bh, Math.ceil(bw / 16), Math.ceil(bh / 16));
             geo.translate(x0 + bw / 2 - cx, cy - (y0 + bh / 2), 0);
+            // (Both materials: three.js draws a see-through, two-sided thing twice, back then front, looking its shader up again
+            // each time, slow on phones. These are flat, so once looks the same.)
             const mat = new MeshStandardMaterial({
                 map: L.tex,
                 emissiveMap: L.tex,
@@ -132,6 +135,7 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
                 roughness: 0.5,
                 metalness: 0,
                 side: DoubleSide,
+                forceSinglePass: true,
             });
             const uLayer = { value: b },
                 uPC = { value: new Vector2(cx, cy) };
@@ -187,7 +191,7 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
             }
             mats.push(mat);
             mesh.add(sheet);
-            // The step's side, below this sheet: copies of its cut-out, a shade darker, filling the gap.
+            // The step's side, below this sheet: copies of its cut-out, a shade darker, filling the gap (as one, bottom first).
             if (b > 0) {
                 const wall = new MeshStandardMaterial({
                     map: L.tex,
@@ -200,14 +204,19 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
                     roughness: 0.7,
                     metalness: 0,
                     side: DoubleSide,
+                    forceSinglePass: true,
                 });
                 wall.onBeforeCompile = mat.onBeforeCompile;
-                for (let j = 1; j < WALL_SLICES; j++) {
-                    const sl = new Mesh(geo, wall);
-                    sl.position.z = (b - 1 + j / WALL_SLICES) * LAYER_GAP;
-                    sl.renderOrder = b - 1 + j / WALL_SLICES;
-                    mesh.add(sl);
-                }
+                const slices = new Mesh(
+                    mergeGeometries(
+                        Array.from({ length: WALL_SLICES - 1 }, (_, j) =>
+                            geo.clone().translate(0, 0, (b - 1 + (j + 1) / WALL_SLICES) * LAYER_GAP),
+                        ),
+                    ),
+                    wall,
+                );
+                slices.renderOrder = b - 0.5;
+                mesh.add(slices);
                 walls.push(wall);
             }
         });

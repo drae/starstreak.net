@@ -160,8 +160,8 @@ export class Seasons {
         renderer.setPixelRatio(dpr);
         renderer.setSize(w, h, false);
         renderer.shadowMap.enabled = quality > 0;
-        // Below full quality the shadow map is redrawn every few frames, or every frame while the star moves.
-        renderer.shadowMap.autoUpdate = quality === 2;
+        // (The loop says when the shadows are redrawn.)
+        renderer.shadowMap.autoUpdate = false;
         renderer.autoClear = false;
         this.renderer = renderer;
         const camera = new PerspectiveCamera(FOV, w / HV, 10, 8000);
@@ -362,7 +362,6 @@ export class Seasons {
                 const median = tooSlow(gap, quality === 2 ? 22 : 45);
                 if (median !== null) {
                     quality--;
-                    renderer.shadowMap.autoUpdate = false;
                     onSlow(quality, median);
                 }
             }
@@ -381,54 +380,62 @@ export class Seasons {
                 gust: world.on('gust'),
             }));
 
-            // ---- Behind the star.
-            bc.setTransform(dpr, 0, 0, dpr, 0, 0);
-            skies.draw(world);
-            scene.sky?.(world);
-            // The ground, and the grass at the back of it.
-            drawGround(world);
-            standing.things.forEach((p) => {
-                if (p.shadow) footShadow(bc, p.sx + p.shadow * 0.15, p.sy + 1, p.shadow);
-            });
-            scene.afterGround?.(world);
-            drawGrass(world, false);
-            scene.behindEvents?.(world);
-            drawTrail(world);
-            if (breath > 0.01) {
-                // A soft light behind the star, showing through the gaps as the pieces part.
-                // (Dimmer at night where the scene asks: its glowAtNight.)
-                const [cx, cy] = proj(0, 397, 400, 0),
-                    R = 330 * s,
-                    a = breath * (1 - (1 - (scene.glowAtNight ?? 1)) * world.night);
-                const lg = bc.createRadialGradient(cx, cy, 0, cx, cy, R);
-                lg.addColorStop(0, `rgba(255,250,235,${0.75 * a})`);
-                lg.addColorStop(0.6, `rgba(255,245,225,${0.35 * a})`);
-                lg.addColorStop(1, 'rgba(255,245,225,0)');
-                bc.fillStyle = lg;
-                bc.fillRect(cx - R, cy - R, R * 2, R * 2);
+            // With the star alone the scene's layers are hidden, so they aren't drawn (but for the first frame, which readies them).
+            const hidden = seq.alone && ready;
+            if (!hidden) {
+                // ---- Behind the star.
+                bc.setTransform(dpr, 0, 0, dpr, 0, 0);
+                skies.draw(world);
+                scene.sky?.(world);
+                // The ground, and the grass at the back of it.
+                drawGround(world);
+                standing.things.forEach((p) => {
+                    if (p.shadow) footShadow(bc, p.sx + p.shadow * 0.15, p.sy + 1, p.shadow);
+                });
+                scene.afterGround?.(world);
+                drawGrass(world, false);
+                scene.behindEvents?.(world);
+                drawTrail(world);
+                if (breath > 0.01) {
+                    // A soft light behind the star, showing through the gaps as the pieces part.
+                    // (Dimmer at night where the scene asks: its glowAtNight.)
+                    const [cx, cy] = proj(0, 397, 400, 0),
+                        R = 330 * s,
+                        a = breath * (1 - (1 - (scene.glowAtNight ?? 1)) * world.night);
+                    const lg = bc.createRadialGradient(cx, cy, 0, cx, cy, R);
+                    lg.addColorStop(0, `rgba(255,250,235,${0.75 * a})`);
+                    lg.addColorStop(0.6, `rgba(255,245,225,${0.35 * a})`);
+                    lg.addColorStop(1, 'rgba(255,245,225,0)');
+                    bc.fillStyle = lg;
+                    bc.fillRect(cx - R, cy - R, R * 2, R * 2);
+                }
+                // The frosted glass fades out as the pieces lift away, and while the star turns: its flat outline can't follow the
+                // turn's perspective. (Not while the scene is faded out: the back layer is hidden then.)
+                const frost = (1 - raised) * (1 - smooth(unfrost * 3));
+                if (frost > 0.02 && seq.pres > 0.01) drawFrost(frost, quality === 2 || frame % 3 === 0);
             }
-            // The frosted glass fades out as the pieces lift away, and while the star turns: its flat outline can't follow the
-            // turn's perspective. (Not while the scene is faded out: the back layer is hidden then.)
-            const frost = (1 - raised) * (1 - smooth(unfrost * 3));
-            if (frost > 0.02 && seq.pres > 0.01) drawFrost(frost, quality === 2 || frame % 3 === 0);
 
             // ---- The star, and the things standing on the ground.
-            if (quality < 2 && (frame % (quality === 1 ? 3 : 6) === 0 || rise !== null || move))
-                renderer.shadowMap.needsUpdate = true;
+            // Its shadows, while there is the light to cast them (and at first, so their shaders are built then): below full
+            // quality only every few frames, or every frame while the star moves.
+            const often = quality === 2 || frame % (quality === 1 ? 3 : 6) === 0 || rise !== null || move !== null;
+            renderer.shadowMap.needsUpdate = !ready || (key.intensity > 0 && often);
             renderer.clear();
             renderer.render(stage, camera);
-            standing.draw();
-
-            // ---- In front of the star.
-            fc.setTransform(dpr, 0, 0, dpr, 0, 0);
-            fc.clearRect(0, 0, w, h);
             turnStickers();
-            scene.onStar?.(world);
-            scene.ground?.(world);
-            scene.front?.(world);
-            // Grass at the front of the patch goes over whatever stands in it.
-            drawGrass(world, true);
-            scene.particles?.(world);
+            if (!hidden) {
+                standing.draw();
+
+                // ---- In front of the star.
+                fc.setTransform(dpr, 0, 0, dpr, 0, 0);
+                fc.clearRect(0, 0, w, h);
+                scene.onStar?.(world);
+                scene.ground?.(world);
+                scene.front?.(world);
+                // Grass at the front of the patch goes over whatever stands in it.
+                drawGrass(world, true);
+                scene.particles?.(world);
+            }
 
             if (!ready) {
                 ready = true;

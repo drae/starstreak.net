@@ -136,9 +136,12 @@ export const makeSequence = ({ look: firstLook, startIn, moves, onLook, onEvent,
         get pres() {
             return pres;
         },
-        /** Whether the scene is fully up, to stay a while; and whether the star is alone with nothing playing. */
+        /** Whether the scene is fully up, to stay a while; whether the star is alone; and whether nothing is playing on it either. */
         get holding() {
             return phase === 'hold';
+        },
+        get alone() {
+            return phase === 'alone' && pres === 0;
         },
         still: (now: number) => phase === 'alone' && pres === 0 && !busy(now),
         get ev() {
