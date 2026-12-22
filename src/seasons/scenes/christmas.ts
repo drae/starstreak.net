@@ -1,13 +1,25 @@
 // Christmas: fairy lights round the star's arms, presents in the snow, and a sleigh flying past.
-import { BoxGeometry, Group, Mesh, SphereGeometry, TorusGeometry } from 'three';
+import {
+    BoxGeometry,
+    BufferAttribute,
+    DoubleSide,
+    Group,
+    Mesh,
+    PlaneGeometry,
+    SphereGeometry,
+    TorusGeometry,
+} from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { smooth } from '../../lib/util.ts';
 import { blizzard } from '../elements/blizzard.ts';
 import { WINTER_SKY } from '../elements/daysky.ts';
 import { SNOW } from '../elements/ground.ts';
-import { drawLights } from '../elements/lights.ts';
-import { drawSleigh } from '../elements/sleigh.ts';
+import { drawLights, lightStar } from '../elements/lights.ts';
+import { drawSleigh, standSleigh } from '../elements/sleigh.ts';
 import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
-import { standDrift, standTree } from '../elements/snowprops.ts';
-import { fluff } from '../geometry.ts';
+import { snowShadow, standDrift, standTree } from '../elements/snowprops.ts';
+import { drawWinterSun, WINTER_SUN } from '../elements/wintersun.ts';
 import { bake, canvasTex, std } from '../props.ts';
 import type { Scene } from '../types.ts';
 
@@ -50,40 +62,77 @@ const paperTex = (base: string, motif: Motif, col2: string) =>
                 }
     });
 
-// A present: the box, a ribbon that goes right round it both ways, a bow with tails, and a cap of snow.
+// A box with its edges rounded, darker towards its foot, where less light gets to it.
+const softBox = (w: number, h: number, d: number, r: number) => {
+    const geo = mergeVertices(new RoundedBoxGeometry(w, h, d, 2, r)),
+        { position } = geo.attributes,
+        shade = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+        const k = 0.5 + 0.5 * smooth(position.getY(i) / h + 0.5);
+        // (Its shadows are blue, from the snow and the sky.)
+        shade.set([k * 0.94, k * 0.97, Math.min(1, k * 1.06)], i * 3);
+    }
+    geo.setAttribute('color', new BufferAttribute(shade, 3));
+    return geo;
+};
+// A little snow the wind has pushed up against something, highest along the middle and thinning away to nothing all round.
+const nudge = (across: number, along: number, high: number) => {
+    const geo = new PlaneGeometry(across, along, 18, 24).rotateX(-Math.PI / 2),
+        { position } = geo.attributes,
+        fade = new Float32Array(position.count * 4);
+    for (let i = 0; i < position.count; i++) {
+        const u = (position.getX(i) / across) * 2,
+            v = (position.getZ(i) / along) * 2,
+            k = smooth(1 - Math.hypot(u, v * (1 + 0.12 * Math.sin(u * 5 + along))));
+        position.setY(i, high * k);
+        fade.set([1, 1, 1, Math.min(1, k * 4)], i * 4);
+    }
+    geo.setAttribute('color', new BufferAttribute(fade, 4));
+    geo.computeVertexNormals();
+    return geo;
+};
+
+// A present: the box, a ribbon that goes right round it both ways, a bow with tails, and a little snow blown up against it.
 const makePresent = ([bw, bh, bd, base, motif, mark, ribbon]: Present) => {
     const grp = new Group();
     const tex = paperTex(base, motif, mark);
     tex.repeat.set(bw / 70, bh / 70);
-    const body = new Mesh(new BoxGeometry(bw, bh, bd), std(0xffffff, { map: tex, roughness: 0.7 }));
+    const body = new Mesh(softBox(bw, bh, bd, 2.2), std(0xffffff, { map: tex, roughness: 0.42, vertexColors: true }));
     body.position.y = bh / 2;
     const rw = Math.max(5, bw * 0.13),
-        ribMat = std(ribbon, { roughness: 0.35, metalness: 0.1 });
-    const band1 = new Mesh(new BoxGeometry(bw + 1.4, bh + 1.4, rw), ribMat);
-    const band2 = new Mesh(new BoxGeometry(rw, bh + 1.4, bd + 1.4), ribMat);
+        satin = { roughness: 0.28, metalness: 0.12 },
+        ribMat = std(ribbon, { ...satin, side: DoubleSide }),
+        bandMat = std(ribbon, { ...satin, vertexColors: true });
+    const band1 = new Mesh(softBox(bw + 1.6, bh + 1.6, rw, 0.8), bandMat);
+    const band2 = new Mesh(softBox(rw, bh + 1.6, bd + 1.6, 0.8), bandMat);
     band1.position.y = band2.position.y = bh / 2;
+    // (Its loops are broad bands, not cords.)
     const bowR = rw * 1.5;
-    const loopGeo = new TorusGeometry(bowR, rw * 0.26, 10, 28);
+    const loopGeo = new TorusGeometry(bowR, rw * 0.15, 8, 28);
     [-1, 1].forEach((sd) => {
         const loop = new Mesh(loopGeo, ribMat);
-        loop.scale.set(1, 0.72, 1);
-        loop.position.set(sd * bowR * 0.95, bh + bowR * 0.62, 0);
-        loop.rotation.set(0, sd * 0.45, sd * 0.42);
+        loop.scale.set(1.08, 0.72, 3.4);
+        loop.position.set(sd * bowR * 1, bh + bowR * 0.66, 0);
+        loop.rotation.set(0, sd * 0.4, sd * 0.42);
         const tail = new Mesh(new BoxGeometry(rw * 0.85, 0.9, bowR * 1.7), ribMat);
-        tail.position.set(sd * rw * 0.6, bh + 1.4, bowR * 0.75 * sd);
+        tail.position.set(sd * rw * 0.6, bh + 1.6, bowR * 0.75 * sd);
         tail.rotation.y = sd * 0.5;
         grp.add(loop, tail);
     });
-    const knot = new Mesh(new SphereGeometry(rw * 0.6, 16, 12), ribMat);
-    knot.position.y = bh + rw * 0.4;
-    const cap = new Mesh(
-        fluff(new SphereGeometry(1, 24, 12), 0.04),
-        std(0xffffff, { roughness: 1, emissive: 0x1c2026 }),
+    const knot = new Mesh(new SphereGeometry(rw * 0.66, 16, 12), ribMat);
+    knot.scale.z = 1.2;
+    knot.position.y = bh + rw * 0.5;
+    // (The wind, and the snow with it, is from the left.)
+    const drift = new Mesh(
+        nudge(bw * 0.3 + 16, bd * 1.35, 5 + bh * 0.09),
+        std(0xe3eaf5, { roughness: 1, emissive: 0x20262f, vertexColors: true, transparent: true, depthWrite: false }),
     );
-    cap.scale.set(bw * 0.4, 3.2, bd * 0.4);
-    cap.position.set(-bw * 0.12, bh + 1, bd * 0.08);
-    grp.add(body, band1, band2, knot, cap);
-    return grp;
+    drift.position.x = -bw / 2;
+    const shadow = snowShadow(bw * 2.3, bd * 1.9);
+    grp.add(body, band1, band2, knot);
+    const whole = new Group();
+    whole.add(bake(grp), shadow, drift);
+    return { whole, shadow };
 };
 
 // Grouped on the left: a back row, a front row and one off to the side; one stacked on another.
@@ -103,26 +152,40 @@ export const christmas: Scene = {
     kind: 'season',
     turf: SNOW,
     daySky: WINTER_SKY,
+    // (Less of both than in Winter: here the fairy lights are what lights it.)
+    sunlight: { at: WINTER_SUN, reach: 420, colour: '#eef6ff', edges: 0.7, warmth: 0.25 },
+    rime: 0.75,
+    // (More from the side than most: it gives the presents a bright side and a dark one.)
+    keyFrom: [-900, 620, 420],
     events: [{ id: 'sleigh', label: 'sleigh', dur: 7.5 }, blizzard],
     when: 'On the site: 1 to 26 December; the presents are gone on Boxing Day',
-    alt: 'The star in the snow with fairy lights wound round its arms, presents and a little tree with one red bauble on the snowy ground below, and a sleigh flying past behind it',
+    alt: 'The star in the snow under a pale sun, frost on its glass and fairy lights wound round its arms, colouring the glass about them, with presents and a little tree with one red bauble on the snowy ground below, and a sleigh flying past behind it',
     shows: (d) => d.getMonth() === 11 && d.getDate() <= 26,
 
     reset: (world) => startSnow(world),
     props({ s }, stand) {
         standDrift(stand);
         standTree(stand);
+        standSleigh(stand);
         // On Boxing Day the presents have been opened.
         const now = new Date();
         if (now.getMonth() === 11 && now.getDate() === 26) return;
         PRESENT_SET.forEach(([x, depth, present, turn]) => {
-            const g = bake(makePresent(present));
-            g.rotation.y = turn;
-            g.scale.setScalar(1.8);
-            stand(g, 150 + (x - 150) * 1.38, { depth, shadow: present[0] * s * 1.38, zk: 120 });
+            const { whole, shadow } = makePresent(present);
+            whole.rotation.y = turn;
+            whole.scale.setScalar(1.8);
+            // (Always to the right of it and a little back, however it is turned.)
+            const out = present[0] * 0.34;
+            shadow.rotation.y = -turn;
+            shadow.position.set(out * Math.cos(turn), 0, out * Math.sin(turn));
+            stand(whole, 150 + (x - 150) * 1.38, { depth, shadow: present[0] * s * 1.38, zk: 120 });
         });
     },
-    behindEvents: drawSleigh,
+    sun: drawWinterSun,
+    behindEvents(world) {
+        drawSleigh(world);
+        lightStar(world);
+    },
     onStar(world) {
         lieSnow(world);
         drawLights(world);

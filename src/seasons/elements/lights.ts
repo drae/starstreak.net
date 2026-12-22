@@ -1,5 +1,6 @@
 // Christmas's fairy lights: a string wrapped round each arm of the star, its bulbs twinkling in patterns.
 import { rand, smooth } from '../../lib/util.ts';
+import { SH, SW } from '../star/pieces.ts';
 import type { World } from '../world.ts';
 
 type XY = readonly [x: number, y: number];
@@ -130,7 +131,7 @@ const layOut = (pieceAt: World['pieceAt']) => {
     }
     return { pts, wires };
 };
-// Sprites, drawn once: each colour's glow, and its lit bulb. Drawn at 8 sprite pixels a unit.
+// Sprites, drawn once: each colour's glow, its lit bulb, and the light it throws on the star. Drawn at 8 sprite pixels a unit.
 const PX = 8;
 const makeArt = () =>
     COLS.map((col) => {
@@ -158,19 +159,36 @@ const makeArt = () =>
         g2.beginPath();
         g2.ellipse(0, 8, 3.3, 5, 0, 0, Math.PI * 2);
         g2.fill();
-        return { glow, bulb };
+        // What it throws on the glass round it: strong by the bulb, and thinning a long way out.
+        const thrown = document.createElement('canvas');
+        thrown.width = thrown.height = 64;
+        const g3 = thrown.getContext('2d')!,
+            tg = g3.createRadialGradient(32, 32, 0, 32, 32, 32);
+        [0, 0.15, 0.3, 0.5, 0.75, 1].forEach((o) => tg.addColorStop(o, `rgba(${col},${0.95 * (1 - o) ** 1.7})`));
+        g3.fillStyle = tg;
+        g3.fillRect(0, 0, 64, 64);
+        return { glow, bulb, thrown };
     });
 let bulbArt: ReturnType<typeof makeArt> | undefined;
 
 // For each engine running it: its strings, laid out the first time they show.
-const state = new WeakMap<World, ReturnType<typeof layOut>>();
-
-export const drawLights = (world: World) => {
-    const { fc, t, X, Y, proj, onPiece, ringAt, tiltV } = world;
+const state = new WeakMap<World, ReturnType<typeof layOut> & { glow: HTMLCanvasElement }>();
+const stringsOf = (world: World) => {
     let st = state.get(world);
-    if (!st) state.set(world, (st = layOut(world.pieceAt)));
-    const { pts, wires } = st;
-    const arts = (bulbArt ??= makeArt());
+    if (!st) {
+        const glow = document.createElement('canvas');
+        glow.width = Math.round(SW * SMALL);
+        glow.height = Math.round(SH * SMALL);
+        state.set(world, (st = { ...layOut(world.pieceAt), glow }));
+    }
+    return st;
+};
+// The light they throw on the star: how big its picture is (times the star's size), and how far each one's carries (star pixels).
+const SMALL = 0.2,
+    CARRIES = 74;
+
+/** How bright each bulb is now (0 to 1, and a little over). */
+const brightness = ({ t, ringAt }: World) => {
     // Patterns, in turn: a slow twinkle, a wave running round the star, then a chase stepping along the string in
     // threes. Each blends into the next over a second.
     const PATS = [
@@ -200,6 +218,37 @@ export const drawLights = (world: World) => {
     }
     const nxt = (cur + 1) % PATS.length,
         mix = smooth((tc - (PATS[cur][1] - 1)) / 1);
+    return (p: Bulb) =>
+        Math.min(1.35, (mix > 0 ? pat(cur, p) * (1 - mix) + pat(nxt, p) * mix : pat(cur, p)) + 0.7 * ringAt(p.x, p.y));
+};
+
+/** The light they throw on the star's glass, twinkling as they do. (Before the star is drawn.) */
+export const lightStar = (world: World) => {
+    const { pts, glow } = stringsOf(world),
+        bright = brightness(world),
+        g = glow.getContext('2d')!,
+        r = CARRIES * SMALL,
+        arts = (bulbArt ??= makeArt());
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, glow.width, glow.height);
+    g.globalCompositeOperation = 'lighter';
+    pts.forEach((p) => {
+        // (The bulb hangs off the string, the way it points.)
+        const x = (p.x - Math.sin(p.a) * 9) * SMALL,
+            y = (p.y + Math.cos(p.a) * 9) * SMALL;
+        g.globalAlpha = Math.min(1, bright(p) ** 2);
+        g.drawImage(arts[p.n % arts.length].thrown, x - r, y - r, r * 2, r * 2);
+    });
+    world.glow = { canvas: glow, much: 1 };
+};
+
+export const drawLights = (world: World) => {
+    const { fc, t, X, Y, proj, onPiece, ringAt, tiltV } = world,
+        { pts, wires } = stringsOf(world),
+        bright = brightness(world);
+    const arts = (bulbArt ??= makeArt());
     const at = (p: Point): XY => (p.k >= 0 ? proj(p.k, p.x, p.y, 30) : [X(p.x), Y(p.y)]);
     const sp = pts.map(at);
     fc.save();
@@ -223,10 +272,7 @@ export const drawLights = (world: World) => {
     );
     const drawBulb = (p: Bulb, i: number) => {
         const [x, y] = sp[i];
-        const b = Math.min(
-            1.35,
-            (mix > 0 ? pat(cur, p) * (1 - mix) + pat(nxt, p) * mix : pat(cur, p)) + 0.7 * ringAt(p.x, p.y),
-        );
+        const b = bright(p);
         const art = arts[p.n % arts.length];
         fc.save();
         fc.translate(x, y);

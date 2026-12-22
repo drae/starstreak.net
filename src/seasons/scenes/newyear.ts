@@ -1,6 +1,6 @@
 // New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. The snowman
 // has a party hat on.
-import { drawFireworks, fireworksOf, resetFireworks } from '../elements/fireworks.ts';
+import { drawFireworks, fireLight, fireOnGround, fireworksOf, resetFireworks } from '../elements/fireworks.ts';
 import { SNOW } from '../elements/ground.ts';
 import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
 import { standDrift, standSnowman, standTree } from '../elements/snowprops.ts';
@@ -31,7 +31,7 @@ const own = (world: World) => {
     return st;
 };
 // Firework colours (r,g,b).
-const COLOURS = ['255,214,120', '255,246,220', '180,210,255', '255,170,90', '230,200,255'];
+const COLOURS = ['255,206,100', '255,240,205', '120,175,255', '255,140,80', '205,140,255', '255,110,150'];
 
 // One digit of the year, turned to follow the arc, its sparks flying in from where its rocket burst.
 const spellDigit = (
@@ -80,9 +80,20 @@ export const newyear: Scene = {
     kind: 'occasion',
     night: true,
     turf: SNOW,
+    // A clear cold night, paler low down over the snow, which is blue in it; the fireworks bring the colour.
+    nightSky: [
+        [0, '#060a20'],
+        [0.4, '#0d1638'],
+        [0.72, '#1c2a5c'],
+        [1, '#26356c'],
+    ],
+    snowShade: '#97a5d2',
+    nightLight: { sky: '#8d9cd6', ground: '#6272ac', key: '#b9c8ff', env: 0.5, dim: 0.62 },
+    lampLit: 0.55,
+    rime: 0.5,
     events: [{ id: 'message', label: 'firework message', dur: 8.5 }],
     when: 'On the site: 31 December and 1 January',
-    alt: 'The star at night over snowy ground, where a snowman in a party hat stands by a snowdrift and a little tree with a single bauble, with fireworks bursting into the digits of the new year in an arc over its top',
+    alt: 'The star at night, a little frost on its glass, over snowy ground, where a snowman in a party hat stands by a snowdrift and a little tree with a single bauble, with fireworks bursting into the digits of the new year in an arc over its top, lighting the star and the snow in their colours',
     shows: (d) => (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1),
 
     reset(world) {
@@ -118,6 +129,17 @@ export const newyear: Scene = {
                 dur,
                 then: (sky, x, y) => {
                     sky.flashes.push({ x, y, age: 0 });
+                    // (It lights them for as long as it hangs there.)
+                    const left = ev.dur - 1.6 - delay - dur;
+                    sky.flares.push({
+                        x,
+                        y,
+                        col: '255,190,96',
+                        power: 0.3,
+                        age: 0,
+                        life: left + 1.3,
+                        hold: left / (left + 1.3),
+                    });
                     for (let k = 0; k < 26; k++) {
                         const a = (k / 26) * Math.PI * 2,
                             v = rand(90, 150);
@@ -144,7 +166,9 @@ export const newyear: Scene = {
 
     behindEvents(world) {
         drawFireworks(world, COLOURS, () => rand(0.45, 0.9));
+        fireLight(world);
     },
+    afterGround: (world) => fireOnGround(world),
 
     props(_, stand) {
         standDrift(stand);

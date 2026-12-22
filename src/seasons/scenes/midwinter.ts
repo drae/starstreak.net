@@ -67,6 +67,10 @@ export const midwinter: Scene = {
     // left, and less of the bright studio reflections.
     // The light behind the star in its events, softer against the dusk.
     glowAtNight: 0.55,
+    // (From where the sun is, low on the left.)
+    keyFrom: [-900, 190, 260],
+    sunlight: { at: [70, 735], reach: 330, colour: '#ffb888', edges: 0.95, warmth: 0.45, glass: 0.9 },
+    lampLit: 0.35,
     nightLight: { sky: '#b0b2e0', ground: '#a4a2c4', key: '#ffc196', env: 0.6, dim: 0.25 },
 
     // The aurora's shader starts compiling as the scene comes in, and finishes in its first few frames (with the scene's own
@@ -227,6 +231,14 @@ export const midwinter: Scene = {
                 surge = Math.exp(-(((fA - 0.55) / 0.14) ** 2));
             st.auT += dt * (1 + 0.5 * surge);
             const hz = gy - gry;
+            // Its light on the star, from above, and on the drift.
+            world.lamp = {
+                at: [470, -110],
+                reach: 330,
+                colour: [0.36, 1, 0.72],
+                glass: 0.7,
+                much: Math.min(1, au * (0.6 + 0.35 * surge)),
+            };
             const cv = drawAurora(w, h, hz, st.auT, au * (0.85 + 0.3 * surge), world.quality);
             if (cv) {
                 bc.save();

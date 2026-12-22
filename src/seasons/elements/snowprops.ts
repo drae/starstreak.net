@@ -8,6 +8,7 @@ import {
     DoubleSide,
     Group,
     Mesh,
+    MeshBasicMaterial,
     PlaneGeometry,
     Quaternion,
     SphereGeometry,
@@ -24,6 +25,24 @@ import { breeze } from './breeze.ts';
 import { snowShade } from './snow.ts';
 
 const snowMat = () => std(0xffffff, { roughness: 0.95, emissive: 0x141a22 });
+
+/** The shadow something throws on the snow, this wide and deep: soft and blue, lying flat. */
+export const snowShadow = (wide: number, deep: number) => {
+    const map = canvasTex(64, 64, (g) => {
+            const soft = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+            soft.addColorStop(0, 'rgba(62,84,128,0.62)');
+            soft.addColorStop(0.45, 'rgba(62,84,128,0.4)');
+            soft.addColorStop(1, 'rgba(62,84,128,0)');
+            g.fillStyle = soft;
+            g.fillRect(0, 0, 64, 64);
+        }),
+        shadow = new Mesh(
+            new PlaneGeometry(wide, deep).rotateX(-Math.PI / 2),
+            new MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+        );
+    shadow.renderOrder = -1;
+    return shadow;
+};
 
 // A bank of snow across the ground: barely there on the left, building up to the right, with soft
 // wind ripples on it.
@@ -222,8 +241,22 @@ const makeSapling = () => {
     return { sapling: grp, pend, treeBend };
 };
 
+/** Shades a ball of snow, blue, where the next one sits on it, and underneath: how far up and down it (times r) that begins. */
+const nooks = (geo: SphereGeometry, r: number, under: number, over: number) => {
+    const { position } = geo.attributes,
+        col = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i) / r,
+            dark = Math.max(0.55 * smooth((-y - under + 0.35) / 0.6), 0.5 * smooth((y - over) / 0.22));
+        col.set([1 - dark, 1 - 0.86 * dark, 1 - 0.62 * dark], i * 3);
+    }
+    geo.setAttribute('color', new BufferAttribute(col, 3));
+    return geo;
+};
+
 const makeSnowman = (party: boolean) => {
-    const snow = snowMat();
+    // (His own snow: less light of its own than the rest, so his shaded side shows; and darker where little light gets in.)
+    const snow = std(0xffffff, { roughness: 0.95, emissive: 0x06080c, vertexColors: true });
     // Hand-made: three balls not quite stacked straight, the whole thing leaning a little,
     // twig arms at odd angles, and a battered top hat (at New Year, a party hat instead).
     const grp = new Group(),
@@ -237,17 +270,20 @@ const makeSnowman = (party: boolean) => {
         y2 = y1 + r1 * 0.78 + r2 * 0.72,
         y3 = y2 + r2 * 0.8 + r3 * 0.78;
     const balls = [
-        [r1, 0, y1, 0, 0],
-        [r2, 6, y2, -3, 0.12],
-        [r3, -3, y3, 4, -0.1],
-    ].map(([r, x, y, z, ry]) => {
+        [r1, 0, y1, 0, 0, 0.62, 0.72],
+        [r2, 6, y2, -3, 0.12, 0.72, 0.6],
+        [r3, -3, y3, 4, -0.1, 0.6, 0.66],
+    ].map(([r, x, y, z, ry, under, over]) => {
         const g = new Group();
         g.position.set(x, y, z);
         g.rotation.y = ry;
-        g.add(new Mesh(fluff(new SphereGeometry(r, 40, 28), 1.2), snow));
+        g.add(new Mesh(nooks(fluff(new SphereGeometry(r, 48, 40), 1.8), r, under, over), snow));
         body.add(g);
         return g;
     });
+    const shadow = snowShadow(210, 104);
+    shadow.position.set(36, 0, -2);
+    grp.add(shadow);
     const [, mid, head] = balls;
     const coal = std(0x18181c, { roughness: 0.6 });
     const on = (g: Group, r: number, dx: number, dy: number, size: number) => {
@@ -291,14 +327,26 @@ const makeSnowman = (party: boolean) => {
         mid.add(arm);
     });
     const scarfMat = std(0xa8262c, { roughness: 1 });
-    const scarf = new Mesh(new TorusGeometry(r3 * 0.68, 6.5, 12, 36), scarfMat);
+    const scarf = new Mesh(fluff(new TorusGeometry(r3 * 0.84, 6.8, 12, 40), 0.7), scarfMat);
     scarf.rotation.x = Math.PI / 2 - 0.12;
     scarf.rotation.y = 0.1;
-    scarf.position.y = -r3 * 0.9;
-    const tail = new Mesh(new BoxGeometry(13, 44, 4), scarfMat);
-    tail.geometry.translate(0, -20, 0);
-    tail.position.set(10, -r3 * 0.95, r3 * 0.68);
-    head.add(scarf, tail);
+    scarf.position.y = -r3 * 0.7;
+    // Its loose end, lying over the ball below.
+    const tailGeo = new BoxGeometry(13, 44, 4, 1, 14, 1).translate(0, -20, 0),
+        hang = tailGeo.attributes.position;
+    for (let i = 0; i < hang.count; i++) {
+        // (How far up that ball this is, from its middle.)
+        const up = hang.getY(i) + 31.6;
+        hang.setZ(i, hang.getZ(i) + Math.sqrt(r2 * r2 - up * up) + 6.5 - r3 * 1.02);
+    }
+    tailGeo.computeVertexNormals();
+    const tail = new Mesh(tailGeo, scarfMat);
+    tail.position.set(0, -r3 * 0.72, r3 * 1.02);
+    // (Round to one side, clear of his buttons.)
+    const side = new Group();
+    side.rotation.y = 0.95;
+    side.add(tail);
+    head.add(scarf, side);
     if (party) {
         // A striped party hat at a jaunty angle, with a pompom, big enough to sit down over the top of his head.
         const stripes = canvasTex(256, 256, (g, cw, ch) => {
@@ -335,7 +383,7 @@ const makeSnowman = (party: boolean) => {
         hat.rotation.set(-0.12, 0, 0.26);
         head.add(hat);
         grp.scale.setScalar(1.22);
-        return { snowman: grp, tail, snow };
+        return { snowman: grp, tail, snow, shadow };
     }
     // The top hat, tipped back and to one side.
     const felt = std(0x1c1c22, { roughness: 0.75 });
@@ -345,12 +393,21 @@ const makeSnowman = (party: boolean) => {
     crown.position.y = 19;
     const band = new Mesh(new CylinderGeometry(19.8, 19.8, 7, 28), std(0x8a1f24, { roughness: 0.8 }));
     band.position.y = 5.5;
-    hat.add(brim, crown, band);
+    // Snow has settled on it.
+    const settled = std(0xeef3fb, { roughness: 1 }),
+        onCrown = new Mesh(fluff(new SphereGeometry(1, 20, 10), 0.05), settled),
+        onBrim = new Mesh(fluff(new TorusGeometry(24.2, 3.4, 8, 32, 2.6), 0.5), settled);
+    onCrown.scale.set(17.4, 5, 17.4);
+    onCrown.position.y = 37;
+    onBrim.rotation.set(Math.PI / 2, 0, -0.5);
+    onBrim.scale.z = 0.8;
+    onBrim.position.y = 1.4;
+    hat.add(brim, crown, band, onCrown, onBrim);
     hat.position.set(2, r3 * 0.82, -2);
     hat.rotation.set(-0.14, 0.3, 0.16);
     head.add(hat);
     grp.scale.setScalar(1.22);
-    return { snowman: grp, tail, snow };
+    return { snowman: grp, tail, snow, shadow };
 };
 
 // Snow on the props at night goes a little grey (dim), or takes the scene's own snow shade. (Not where the scene has its
@@ -427,14 +484,16 @@ export const standTree = (stand: Stand) => {
 
 /** The snowman on the left, in his top hat, or a party hat. */
 export const standSnowman = (stand: Stand, party = false) => {
-    const { snowman, tail, snow } = makeSnowman(party);
+    const { snowman, tail, snow, shadow } = makeSnowman(party);
     stand(snowman, 25, {
         depth: 0.15,
         shadow: 42,
         step(world) {
             const { t, X } = world;
             // A touch less grey than the drift, so he still shows against it.
-            shade(world, snow.color.setHex(0xffffff), 0.3);
+            shade(world, snow.color.setHex(0xe3e9f3), 0.3);
+            // (Blue by day, from the sky; nearly black at night.)
+            shadow.material.color.setScalar(1 - 0.75 * world.night);
             tail.rotation.z = 0.15 + Math.sin(t * 1.6) * 0.12 * breeze(t, X(25));
         },
     });
