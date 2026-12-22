@@ -28,15 +28,16 @@ const THREE = {
     HemisphereLight,
     RoomEnvironment,
 };
-import { SPLASH, NIGHT_SKY, SEQ } from './config.ts';
+import { SPLASH, NIGHT_SKY } from './config.ts';
 import { makeCaps } from './star/caps.ts';
-import { ALONE_ONLY, STAR_RUN, makeMoves } from './star/moves/index.ts';
+import { makeMoves } from './star/moves/index.ts';
 import { makePanes, tintPanes } from './star/panes.ts';
 import { readPicture } from './star/picture.ts';
-import { LOOP, PIECES, SH, SW } from './star/pieces.ts';
+import { PIECES, SH, SW } from './star/pieces.ts';
 import { makePoser } from './star/pose.ts';
 import { makeUniforms } from './star/uniforms.ts';
-import { SCENES as LOOKS, EVENTS, lookFor } from './scenes/index.ts';
+import { SCENES as LOOKS, lookFor } from './scenes/index.ts';
+import { makeSequence } from './sequence.ts';
 import { layBackdrop, paintSky } from './elements/backdrop.ts';
 import { drawGrass, drawGround, layGround } from './elements/ground.ts';
 import { rand, clamp01, smooth, envelope } from '../lib/util.ts';
@@ -51,7 +52,6 @@ export class Seasons {
         this.onSlow = onSlow;
         this.onState = onState;
         this.onReady = onReady;
-        this.cmd = { raise: false, play: false };
     }
 
     setState(o) {
@@ -137,14 +137,14 @@ export class Seasons {
             t: 0,
             dt: 0,
             get ev() {
-                return ev;
+                return seq.ev;
             },
             get trail() {
                 return trail;
             },
             on: () => 0,
             get pres() {
-                return pres;
+                return seq.pres;
             },
             get gx() {
                 return gx;
@@ -351,64 +351,43 @@ export class Seasons {
         };
         // ---- State for the current look.
         let look = null,
-            since = 0,
-            last = performance.now(),
-            ev = null,
-            nextEv = 0,
-            evCount = 0,
-            relStart = null;
+            last = performance.now();
         let trail = [],
             day = 0,
             dayScene = null;
-        // The shudder after a blizzard: when it starts, and how strong it is now.
-        let shakeAt = -99,
-            shake = 0;
-        // The star's own moves, now and then (the relief's rise among them).
-        let runAt = 0,
-            runNext = 0;
-        let move = null,
-            nextMove = 20,
+        // The shudder after a blizzard, how strong it is now, and how the star stands (star/pose.ts).
+        let shake = 0,
             pose = { tiltV: 0, ringAt: () => 0 };
         let night = 0;
-        // Presence of the scene (0 = the star alone, 1 = the scene in full), its phase and when the phase ends (ms).
-        // quietAt: when the last thing playing (event, move, rise, shake) stopped; aloneMoved: the star alone has had its move.
-        // roundEnd: the event count the scene's last round ends at, set when HOLD is up.
-        let quietAt = -1e9,
-            aloneMoved = true,
-            roundEnd = null;
+        // What is showing and playing (sequence.ts).
+        const seq = makeSequence({
+            look: this.state.look,
+            startIn: this.startIn,
+            moves,
+            onLook: (chosen) => this.setState({ look: chosen }),
+            onEvent: () => LOOKS[look].onEvent?.(world),
+            onEventEnd: () => LOOKS[look].onEventEnd?.(world),
+        });
+        // Whether the scene's shaders are still compiling, how much of it the star was last tinted for, and its materials in 3D.
         let compiling = false,
-            pres = 0,
-            phase = 'alone',
-            phaseEnd = performance.now() + (this.startIn ? 0 : SEQ.FIRST * 1000),
-            seqMode = null,
-            tourAt = 0,
-            pendingPlay = null,
             tintAt = -1,
             fadeMats = [];
-        const TOUR = Object.keys(LOOKS);
         const sky = Array.from({ length: 70 }, () => ({
             x: rand(0, w),
             y: rand(0, h * 0.85),
             r: rand(0.4, 1.3),
             ph: rand(0, 6.3),
         }));
+        // Tints the star for as much of the scene as is showing.
+        const tint = () => {
+            const { tint: tn, night: dark, nightShade } = LOOKS[look];
+            tintPanes(meshes, tn ? [tn[0], tn[1] * seq.pres] : null, dark ? seq.pres : 0, nightShade);
+        };
         const reset = (now) => {
-            look = this.state.look;
-            since = now;
-            tintPanes(
-                meshes,
-                LOOKS[look].tint ? [LOOKS[look].tint[0], LOOKS[look].tint[1] * pres] : null,
-                LOOKS[look].night ? pres : 0,
-                LOOKS[look].nightShade,
-            );
+            seq.begin(now);
+            look = seq.look;
+            tint();
             paintStarArt();
-            ev = null;
-            nextEv = 3;
-            evCount = 0;
-            relStart = null;
-            shakeAt = -99;
-            move = null;
-            nextMove = 18;
             trail = [];
             layGround(world);
             buildProps(look);
@@ -463,132 +442,10 @@ export class Seasons {
             }
             tintAt = -1;
         };
-        const startEvent = (t) => {
-            const list = LOOKS[look].events.map((e) => e.id),
-                name = list[evCount++ % list.length];
-            ev = { name, start: t, dur: EVENTS[name].dur };
-            LOOKS[look].onEvent?.(world);
-        };
-        const endEvent = (t) => {
-            // After a blizzard the star shudders, its pieces pull apart a little, and the snow falls off (see elements/snow.ts).
-            if (EVENTS[ev.name].shakes) shakeAt = t + 0.8;
-            LOOKS[look].onEventEnd?.(world);
-            ev = null;
-            nextEv = t + rand(13, 20);
-        };
-
-        // What the mode asks for: which scene, and whether it comes and goes or stays. (Auto's scene for the date is
-        // looked up only when the star, alone, is about to bring a scene in: see sequence.)
-        let autoLook = lookFor(new Date());
-        const want = () => {
-            const m = this.state.mode || 'auto';
-            if (m === 'auto') return { look: autoLook, cycle: true };
-            if (m === 'tour') return { look: TOUR[tourAt % TOUR.length], cycle: true, tour: true };
-            if (m === 'star') return { look: null };
-            if (m.startsWith('ev:')) {
-                const [, lk, name] = m.split(':');
-                return { look: lk === 'star' ? null : lk, play: name };
-            }
-            // A scene's events one after another, round and round; for the star, its moves and then its rise.
-            if (m.startsWith('run:')) {
-                const lk = m.slice(4);
-                return { look: lk === 'star' ? null : lk, run: lk };
-            }
-            return { look: m };
-        };
-        // Something playing on the star: an event, a move, the rise, or the shake after a blizzard (pending or running).
-        const busy = (t) => ev !== null || move !== null || relStart !== null || t < shakeAt + 1.9;
-        const sequence = (now) => {
-            const W = want();
-            if (busy((now - since) / 1000)) quietAt = now;
-            const still = now - quietAt > SEQ.SETTLE * 1000;
-            if (phase === 'alone' && (move || relStart !== null)) aloneMoved = true;
-            if (this.state.mode !== seqMode) {
-                // A new choice: fade out what's on show (quickly), then bring in what was asked for.
-                const first = seqMode === null;
-                seqMode = this.state.mode;
-                runAt = 0;
-                runNext = 0;
-                evCount = 0;
-                aloneMoved = true;
-                if (W.play === 'relief') {
-                    this.cmd.raise = true;
-                } else if (W.play) pendingPlay = W.play;
-                if (!first) {
-                    if (W.look && W.look === look && pres > 0) {
-                        phase = 'in';
-                    } else if (pres > 0) {
-                        phase = 'out';
-                        phaseEnd = now + 1200;
-                    } else {
-                        phase = 'alone';
-                        phaseEnd = now;
-                    }
-                }
-            }
-            const fadeTo = (p, secs) => {
-                pres = Math.max(
-                    0,
-                    Math.min(
-                        1,
-                        pres +
-                            (((p > pres ? 1 : -1) * (16.7 / 1000)) / secs) *
-                                Math.max(1, (now - (this.lastSeq || now)) / 16.7),
-                    ),
-                );
-            };
-            this.lastSeq = now;
-            if (phase === 'alone') {
-                pres = 0;
-                const due = (now >= phaseEnd || !W.cycle) && (!W.cycle || (aloneMoved && still));
-                // The date's scene, checked as it's chosen: so a page left open moves on (to Midwinter at 2pm on the
-                // 21st, say) at the next change of scene, without a reload.
-                if (due && (this.state.mode || 'auto') === 'auto') W.look = autoLook = lookFor(new Date());
-                if (W.look && due) {
-                    if (W.look !== this.state.look) {
-                        this.state.look = W.look;
-                        this.setState({ look: W.look });
-                    }
-                    phase = 'in';
-                }
-            } else if (phase === 'in') {
-                if (!W.look) {
-                    phase = 'out';
-                } else if (look !== W.look) {
-                    phase = 'alone';
-                    phaseEnd = now;
-                } else {
-                    if (!compiling) fadeTo(1, SEQ.FADE);
-                    if (pres >= 1) {
-                        phase = 'hold';
-                        roundEnd = null;
-                        phaseEnd = now + (W.tour ? SEQ.TOUR_HOLD : SEQ.HOLD) * 1000;
-                        nextEv = Math.min(nextEv, (now - since) / 1000 + 3);
-                    }
-                }
-            } else if (phase === 'hold') {
-                pres = 1;
-                if (!W.look || W.look !== look) {
-                    phase = 'out';
-                }
-                // (Not while anything is playing, the shake after a blizzard included: it waits for all to finish and settle.)
-                else if (W.cycle && now >= phaseEnd) {
-                    if (roundEnd === null) roundEnd = evCount + (W.tour ? 0 : LOOKS[look].events.length);
-                    if (evCount >= roundEnd && still) phase = 'out';
-                }
-                if (phase !== 'hold') roundEnd = null;
-            } else if (phase === 'out') {
-                fadeTo(0, this.state.mode === seqMode && W.cycle && W.look === look ? SEQ.FADE : 1.2);
-                if (pres <= 0) {
-                    phase = 'alone';
-                    if (W.tour) tourAt++;
-                    phaseEnd = now + (W.cycle && W.look === look ? (W.tour ? SEQ.TOUR_ALONE : SEQ.ALONE) * 1000 : 0);
-                    // Between showings (not touring) the star plays a move of its own soon after the scene has gone.
-                    aloneMoved = !(W.cycle && !W.tour && W.look === look);
-                    if (!aloneMoved) nextMove = (now - since) / 1000 + SEQ.MOVE_IN;
-                }
-            }
-            // Show it: the 2D layers by their opacity, the 3D things by their materials, the star's tint by degrees.
+        // Shows as much of the scene as there should be: the 2D layers by their opacity, the 3D things by their materials, the
+        // star's tint by degrees.
+        const show = () => {
+            const { pres } = seq;
             const op = String(Math.round(pres * 1000) / 1000);
             if (back.style.opacity !== op) {
                 back.style.opacity = op;
@@ -606,13 +463,7 @@ export class Seasons {
                 (LOOKS[look].tint || LOOKS[look].night) &&
                 (tintAt < 0 || Math.abs(pres - tintAt) > tintStep || (pres !== tintAt && (pres === 0 || pres === 1)))
             ) {
-                const tn = LOOKS[look].tint;
-                tintPanes(
-                    meshes,
-                    tn ? [tn[0], tn[1] * pres] : null,
-                    LOOKS[look].night ? pres : 0,
-                    LOOKS[look].nightShade,
-                );
+                tint();
                 tintAt = pres;
             }
         };
@@ -630,86 +481,22 @@ export class Seasons {
             const gap = now - lastDraw;
             lastDraw = now;
             frame++;
-            sequence(now);
-            if (look !== this.state.look) reset(now);
+            seq.advance(now, this.state.mode, !compiling);
+            show();
+            if (look !== seq.chosen) reset(now);
             const dt = Math.min(0.05, (now - last) / 1000);
             last = now;
-            const t = (now - since) / 1000;
+            const t = seq.secs(now);
             world.t = t;
             world.dt = dt;
 
-            // Events and the relief take turns.
-            if (this.cmd.raise) {
-                this.cmd.raise = false;
-                if (relStart === null) relStart = now;
-            }
-            if (this.cmd.play) {
-                this.cmd.play = false;
-                if (!ev) {
-                    if (phase === 'hold') startEvent(t);
-                    else if (want().look) {
-                        pendingPlay = pendingPlay || true;
-                        if (phase === 'alone') {
-                            phaseEnd = now;
-                            aloneMoved = true;
-                        }
-                    }
-                }
-            }
-            if (pendingPlay && phase === 'hold' && !ev) {
-                // A chosen moment: start that event (or the next one of this scene).
-                const list = LOOKS[look].events.map((e) => e.id),
-                    want = pendingPlay === true ? null : list.indexOf(pendingPlay);
-                if (want !== null && want >= 0) evCount = want;
-                pendingPlay = null;
-                startEvent(t);
-            }
-            if (ev && t > ev.start + ev.dur) endEvent(t);
-            const RUN = want().run;
-            if (RUN && !ev && !move && relStart === null && t >= runNext) {
-                if (RUN !== 'star' && phase === 'hold') {
-                    startEvent(t);
-                    runNext = t + ev.dur + 3;
-                } else if (RUN === 'star' && pres === 0) {
-                    const step = STAR_RUN[runAt++ % STAR_RUN.length];
-                    if (step === 'relief') {
-                        relStart = now;
-                        runNext = t + LOOP / 1000 + 2;
-                    } else {
-                        move = { name: step, start: t, dur: moves[step].dur };
-                        runNext = t + move.dur + 4;
-                    }
-                }
-            }
-            if (!RUN && !ev && !move && relStart === null && t >= nextEv && phase === 'hold') startEvent(t);
-            // (Moves only while the scene is fully up or fully gone, never during a fade.)
-            if (
-                !RUN &&
-                !ev &&
-                !move &&
-                relStart === null &&
-                t >= nextMove &&
-                t > shakeAt + 2 &&
-                (phase === 'hold' || (phase === 'alone' && pres === 0))
-            ) {
-                const names = [...Object.keys(moves), 'relief'].filter(
-                    (m) => m !== this.lastMove && (pres === 0 || !ALONE_ONLY.includes(m)),
-                );
-                const name = names[Math.floor(Math.random() * names.length)];
-                this.lastMove = name;
-                // The relief rises on its own clock (as from the menu), not as a move.
-                if (name === 'relief') relStart = now;
-                else move = { name, start: t, dur: moves[name].dur };
-            }
-            if (move && t > move.start + move.dur + 2.5) {
-                move = null;
-                nextMove = t + rand(22, 34);
-                nextEv = Math.max(nextEv, t + 3);
-            }
+            seq.play(now);
+            const { ev, move } = seq,
+                rise = seq.rise(now);
             // The star alone and still: the scene's layers are hidden and the star doesn't move, so draw nothing.
             // (The splatter's data, fetched once the page has settled, before the still star stops drawing.)
             if (t > 3 && !move) moves.splat.load();
-            const idle = phase === 'alone' && pres === 0 && !busy(t);
+            const idle = seq.still(now);
             if (idle && idleDrawn) {
                 this.raf = requestAnimationFrame(loop);
                 return;
@@ -718,7 +505,7 @@ export class Seasons {
             // Too slow? Once a scene is up, if the median time between frames (of the last 60) is well over the target
             // (60 fps at quality 2, 30 below), drop a level, in place: no restart, nothing visible but a calmer frame rate.
             // The site is told (onSlow) so a later restart, for a new size, starts there.
-            if (this.onSlow && Q > 0 && phase === 'hold' && t > 3) {
+            if (this.onSlow && Q > 0 && seq.holding && t > 3) {
                 slow.push(gap);
                 if (slow.length > 60) slow.shift();
                 const median = slow.length === 60 ? slow.slice().sort((a, b) => a - b)[30] : 0;
@@ -730,21 +517,16 @@ export class Seasons {
                 }
             }
             const e = ev ? envelope((t - ev.start) / ev.dur, 0.2, 0.3) : 0;
-            const on = (name) => (ev && ev.name === name ? e : 0);
+            const on = (name) => (seq.ev?.name === name ? e : 0);
             world.on = on;
 
-            // The star: how it stands now (star/pose.ts), with its rise over when that is.
-            if (relStart !== null && now - relStart >= LOOP) {
-                relStart = null;
-                nextMove = t + rand(22, 34);
-                nextEv = Math.max(nextEv, t + 3);
-            }
-            shake = envelope((t - shakeAt) / 1.8, 0.2, 0.45);
+            // The star: how it stands now.
+            shake = envelope((t - seq.shakeAt) / 1.8, 0.2, 0.45);
             pose = setPose({
                 t,
-                ms: now - since,
+                ms: t * 1000,
                 dt,
-                rise: relStart === null ? null : (now - relStart) / LOOP,
+                rise,
                 move,
                 shake,
                 gust: on('gust'),
@@ -834,7 +616,7 @@ export class Seasons {
             // (Also out while the star turns: its flat outline can't follow the turn's perspective.)
             const frost = (1 - pose.raised) * (1 - smooth(pose.unfrost * 3));
             // (Not while the scene is faded out: the back layer is hidden then.)
-            if (frost > 0.02 && pres > 0.01) {
+            if (frost > 0.02 && seq.pres > 0.01) {
                 const blurNow = Q === 2 || frame % 3 === 0 || !this.frostCv;
                 if (!this.frostCv) {
                     this.frostCv = document.createElement('canvas');
@@ -896,7 +678,7 @@ export class Seasons {
             }
 
             // ---- The relief.
-            if (Q < 2 && (frame % (Q === 1 ? 3 : 6) === 0 || relStart !== null || move))
+            if (Q < 2 && (frame % (Q === 1 ? 3 : 6) === 0 || rise !== null || move))
                 renderer.shadowMap.needsUpdate = true;
             renderer.clear();
             renderer.render(scene, camera);

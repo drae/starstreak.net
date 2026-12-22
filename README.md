@@ -34,7 +34,8 @@ other scenes out of season, a single scene's events or the star's moves one afte
 The scenes are drawn by a three.js engine (`src/seasons/engine.js`) that loads after the page first paints and
 takes over once it has drawn. Each scene has its own file in `src/seasons/scenes/` (its name, dates, events and
 colours), what the scenes are made of (snow, flowers, rain, fireworks, the sleigh, the ground and so on) is in
-`src/seasons/elements/`, the star's pieces are in `src/seasons/star/`, and small maths shared with the /john card is in
+`src/seasons/elements/`, the star's pieces and moves are in `src/seasons/star/`,
+what plays when is in `src/seasons/sequence.ts`, and small maths shared with the /john card is in
 `src/lib/util.ts`. The paint
 splatter move's data (`public/splat.png`, `public/splat.json`) is made by `node scripts/make-splat.mjs`, and the favicons
 by `node scripts/make-favicons.mjs`. Phones and small machines start at a lighter
