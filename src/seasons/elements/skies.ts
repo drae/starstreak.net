@@ -61,7 +61,7 @@ export const makeSkies = ({ w, h }: World) => {
             if (day > 0.01 && dayScene) {
                 bc.save();
                 bc.globalAlpha = day;
-                if (!dayIn) paintSky(bc, world, dayScene.daySky);
+                if (!dayIn) paintSky(bc, world, dayScene.daySky, dayScene.skyline);
                 dayScene.sun?.(world);
                 bc.restore();
             }

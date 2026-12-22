@@ -22,7 +22,7 @@ export const spin = (): Move => {
         angle = 0;
     return {
         dur,
-        pose(pose, { s }) {
+        pose(_, { s }) {
             out = smooth(s / 0.6) * (1 - smooth((s - (dur - 0.95)) / 0.6));
             // Back in, a small bump as they seat.
             const seat = s - (dur - 0.35);
@@ -37,7 +37,6 @@ export const spin = (): Move => {
                 if (s >= END) f = 1 + click(s - END + (1 - MOVING) * STEP);
                 angle = ((-2 * Math.PI) / 5) * (k + f);
             }
-            pose.unfrost = out;
         },
         piece(p, i) {
             if (i === 0 || (out === 0 && angle === 0)) return;

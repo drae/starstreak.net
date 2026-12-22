@@ -54,9 +54,6 @@ export const pool = (picture: Picture, U: StarUniforms, root: Group) => {
             make();
             return true;
         },
-        pose(pose, { s }) {
-            pose.unfrost = Math.max(pose.unfrost, smooth(s / 0.4) * (1 - over(s, END - 0.4, END)));
-        },
         turn(root, { s }) {
             if (s < GONE) return;
             root.position.y = heightAt(s);

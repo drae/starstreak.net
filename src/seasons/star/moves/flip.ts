@@ -1,7 +1,7 @@
 // The flip: the arms turn right over about their own length, one after another round the star. (It keeps the paint's own
 // brightness: dimmed for it, the star just looked dark.)
 import { Quaternion, Vector3 } from 'three';
-import { clamp01, easeInOut, envelope } from '../../../lib/util.ts';
+import { clamp01, easeInOut } from '../../../lib/util.ts';
 import type { Pane } from '../panes.ts';
 import { clockwise } from './arms.ts';
 import type { Move } from './types.ts';
@@ -13,9 +13,8 @@ export const flip = (panes: readonly Pane[]): Move => {
     let s = 0;
     return {
         dur: 3,
-        pose(pose, m) {
+        pose(_, m) {
             s = m.s;
-            pose.unfrost = envelope(m.u, 0.12, 0.2);
         },
         piece(p, i) {
             if (i === 0) return;

@@ -2,17 +2,19 @@
 // fades in and out. The scenes are in ./scenes/ (one file each), what they're made of (snow, fireworks, the sleigh…) in
 // ./elements/, the star's pieces and moves in ./star/, what plays when in sequence.ts, settings in config.ts.
 import {
+    Color,
     DirectionalLight,
     Group,
     HemisphereLight,
     PMREMGenerator,
     PerspectiveCamera,
+    SRGBColorSpace,
     Scene as Stage,
     Vector3,
     WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { envelope, smooth } from '../lib/util.ts';
+import { envelope } from '../lib/util.ts';
 import { SPLASH } from './config.ts';
 import { drawGrass, drawGround, layGround } from './elements/ground.ts';
 import { makeSkies } from './elements/skies.ts';
@@ -31,7 +33,7 @@ import { SH, SW } from './star/pieces.ts';
 import { makePoser } from './star/pose.ts';
 import { makeStickers } from './star/stickers.ts';
 import { makeUniforms } from './star/uniforms.ts';
-import type { World } from './world.ts';
+import type { Lamp, World } from './world.ts';
 
 /** What is showing: the scene, and the mode (what the menu asks for: see want in sequence.ts). */
 export interface State {
@@ -244,6 +246,9 @@ export class Seasons {
             },
             trail: [],
             on: () => 0,
+            lamp: null,
+            glow: null,
+            bow: null,
             get pres() {
                 return seq.pres;
             },
@@ -283,7 +288,7 @@ export class Seasons {
             (x - w / 2) / s,
             -(y - H0 / 2 - DROP) / s,
         ]);
-        const drawFrost = makeFrost(world);
+        const drawFrost = makeFrost(world, U);
         Object.values(SCENES).forEach((sc) => sc.init?.(world));
         const seq = makeSequence({
             look: this.state.look,
@@ -311,6 +316,13 @@ export class Seasons {
             art.clearRect(0, 0, SW, SH);
             panes.forEach((m) => art.drawImage(m.art, m.x0, m.y0));
             world.trail.length = 0;
+            const { sunlight } = world.scene;
+            if (sunlight) {
+                U.uSunAt.value.set(...sunlight.at, sunlight.reach);
+                // (As it is on the screen: it is mixed in after the colours are.)
+                const { r, g, b } = new Color(sunlight.colour).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
+                U.uSunCol.value.set(r, g, b);
+            }
             layGround(world);
             standing.build(world.scene);
             world.scene.reset?.(world);
@@ -386,18 +398,22 @@ export class Seasons {
 
             // The star: how it stands now.
             shake = envelope((t - seq.shakeAt) / 1.8, 0.2, 0.45);
-            const { raised, breath, unfrost } = (pose = setPose({
+            const { breath } = (pose = setPose({
                 t,
                 ms: t * 1000,
                 dt,
                 rise,
                 move,
+                pres: seq.pres,
                 shake,
                 gust: world.on('gust'),
             }));
 
             // With the star alone the scene's layers are hidden, so they aren't drawn (but for the first frame, which readies them).
             const hidden = seq.alone && ready;
+            world.lamp = null;
+            world.glow = null;
+            world.bow = null;
             if (!hidden) {
                 // ---- Behind the star.
                 bc.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -425,11 +441,37 @@ export class Seasons {
                     bc.fillStyle = lg;
                     bc.fillRect(cx - R, cy - R, R * 2, R * 2);
                 }
-                // The frosted glass fades out as the pieces lift away, and while the star turns: its flat outline can't follow the
-                // turn's perspective. (Not while the scene is faded out: the back layer is hidden then.)
-                const frost = (1 - raised) * (1 - smooth(unfrost * 3));
-                if (frost > 0.02 && seq.pres > 0.01) drawFrost(frost, quality === 2 || frame % 3 === 0);
+                standing.drawBehind();
+                if (seq.pres > 0) drawFrost(quality === 2 || frame % 3 === 0);
             }
+
+            // (As its scene fades in it comes after it: over a sky half there as well, the glass would go dark before the sky.)
+            U.uFrosted.value = hidden ? 0 : seq.pres ** 2;
+            const sunny = U.uFrosted.value * (scene.sunlight?.flicker?.(t) ?? 1);
+            U.uSunny.value.set(scene.sunlight?.edges ?? 0, scene.sunlight?.warmth ?? 0).multiplyScalar(sunny);
+            U.uSunGlass.value = (scene.sunlight?.glass ?? 0) * sunny;
+            const lamp = world.lamp as Lamp | null,
+                bow = world.bow as World['bow'],
+                glow = world.glow as World['glow'];
+            U.uBowA.value = (bow?.much ?? 0) * U.uFrosted.value;
+            if (bow) U.uBow.value.set(...bow.at, bow.r, bow.wide);
+            U.uLamp.value = (lamp?.much ?? 0) * U.uFrosted.value;
+            if (lamp) {
+                U.uLampAt.value.set(...lamp.at, lamp.reach);
+                U.uLampCol.value.set(...lamp.colour);
+                U.uLampGlass.value = lamp.glass ?? 0;
+            }
+            U.uGlowA.value = (glow?.much ?? 0) * U.uFrosted.value;
+            if (glow) {
+                const tx = U.uGlow.value;
+                if (tx.image !== glow.canvas) {
+                    // (Another size: its place on the GPU has to be made anew.)
+                    tx.dispose();
+                    tx.image = glow.canvas;
+                }
+                tx.needsUpdate = true;
+            }
+            U.uRime.value = (scene.rime ?? 0) * U.uFrosted.value;
 
             // ---- The star, and the things standing on the ground.
             // Its shadows, while there is the light to cast them (and at first, so their shaders are built then): below full

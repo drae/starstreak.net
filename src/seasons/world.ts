@@ -22,6 +22,17 @@ export interface TrailBit {
     col?: string;
 }
 
+/** A light near the star that comes and goes: where it is (star pixels), how far it carries, its colour (0 to 1 each) and how
+ * bright it is (0 to 1). */
+export interface Lamp {
+    at: readonly [x: number, y: number];
+    reach: number;
+    colour: readonly [r: number, g: number, b: number];
+    much: number;
+    /** How much it fills the dark glass of a star at night with its colour (0 to 1: not at all if left out). */
+    glass?: number;
+}
+
 export interface World {
     /** The 2D layers behind and in front of the star. */
     bc: CanvasRenderingContext2D;
@@ -49,6 +60,14 @@ export interface World {
     /** How much of the named event is on now (0 to 1, easing in and out), and how much of the scene is showing. */
     on: (name: string) => number;
     readonly pres: number;
+    /** Set by the scene's hooks behind the star, each frame there is one: the light it throws on the star. */
+    lamp: Lamp | null;
+    /** The same, for a rainbow whose colours cross the star: its middle, radius and width there (star pixels), and how much of it
+     * there is (0 to 1). */
+    bow: { at: readonly [x: number, y: number]; r: number; wide: number; much: number } | null;
+    /** The same, for small lights lying on the star, moving with its pieces: a picture of it, black but for the colour each throws
+     * round it (always the same canvas), and how much of that there is (0 to 1). */
+    glow: { canvas: HTMLCanvasElement; much: number } | null;
     /** The ground: an oval patch under the star, centred at (gx, gy) with radii grx, gry (its far edge is the horizon). */
     gx: number;
     gy: number;

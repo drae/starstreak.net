@@ -11,7 +11,6 @@ export const tilt = (): Move => {
             const was = ry;
             env = envelope(u, 0.25, 0.3);
             ry = env * Math.sin(2 * Math.PI * u) * 0.34;
-            pose.unfrost = env;
             pose.tiltV = (ry - was) / Math.max(dt, 0.001);
         },
         turn(root, { u }) {

@@ -10,7 +10,7 @@ export const breathe = (panes: readonly Pane[]): Move => {
         dur: 2.8,
         pose(pose, { u }) {
             breath = Math.sin(Math.PI * u) ** 2;
-            pose.breath = pose.unfrost = breath;
+            pose.breath = breath;
             pose.raised = Math.max(pose.raised, 0.8 * breath);
             pose.near = 90 * breath;
         },

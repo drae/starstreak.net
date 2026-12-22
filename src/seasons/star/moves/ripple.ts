@@ -10,7 +10,7 @@ export const ripple = (U: StarUniforms): Move => {
         pose(pose, { u }) {
             const wave = smooth(u / 0.1) * (1 - smooth((u - 0.75) / 0.25)),
                 r = at(u);
-            pose.wave = pose.unfrost = wave;
+            pose.wave = wave;
             pose.ringAt = (x, y) => wave * Math.exp(-(((Math.hypot(x - 397, y - 400) - r) / 70) ** 2));
         },
         // (How strong it is and where its middle is: see pose.ts, once the star is where it will be.)

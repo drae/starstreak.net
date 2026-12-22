@@ -1,5 +1,6 @@
 // What a scene is.
 import type { Object3D } from 'three';
+import type { MoveName } from './star/moves/index.ts';
 import type { World } from './world.ts';
 
 /** Something a scene plays now and then: its id, its name in the menu, and how long it lasts (seconds). */
@@ -7,6 +8,10 @@ export interface SceneEvent {
     id: string;
     label: string;
     dur: number;
+    /** A move the star plays with it. */
+    move?: MoveName;
+    /** Set (on a scene's first event) if the scene comes in with it, each time. */
+    opens?: boolean;
     /** When it ends the star shudders, its pieces pulling apart a little. */
     shakes?: boolean;
 }
@@ -26,6 +31,8 @@ export type Stand = (
         lift?: number;
         /** How far forward (towards the camera) a depth of 1 puts it, in star pixels: 40 if left out. */
         zk?: number;
+        /** Set if it stands behind the star. */
+        behind?: boolean;
         /** Each frame, before it is drawn; dt is the time since the last. */
         step?(world: World, dt: number): void;
     },
@@ -50,6 +57,30 @@ export interface Scene {
     kind: 'season' | 'occasion';
     /** A tint over the paint (hue only): colour and strength. */
     tint?: readonly [string, number];
+    /** Its sunlight on the star: where it comes from (star pixels) and how far it carries, its colour, and how much it catches the
+     * edges that face it and warms the glass and paint near it (0 to 1). */
+    sunlight?: {
+        at: readonly [x: number, y: number];
+        reach: number;
+        colour: string;
+        edges: number;
+        warmth: number;
+        /** How much it fills the dark glass of a star at night (0 to 1: not at all if left out). */
+        glass?: number;
+        /** How bright it is now (0 to 1), if it flickers. */
+        flicker?(t: number): number;
+    };
+    /** Where the light on its 3D things comes from (left out: high on the left, before them). */
+    keyFrom?: readonly [x: number, y: number, z: number];
+    /** By day, the light on its 3D things (left out: a plain bright day's): the sky's colour and the ground's, how strong they are
+     * together (fill, times), the key light's colour and strength (times), and how much of the studio they reflect (env, times). */
+    dayLight?: { sky: string; ground: string; fill: number; key: string; strong: number; env: number };
+    /** Set if its 3D things throw shadows on themselves and each other. (Drawn once, as it begins: for things that keep still.) */
+    casts?: boolean;
+    /** How much the light a scene throws on the star (see World.lamp) lights its 3D things too (0 to 1: not at all if left out). */
+    lampLit?: number;
+    /** Frost on the star's glass, growing in from its edges (0 to 1). */
+    rime?: number;
     /** Set at night: a dark sky, the star glowing. */
     night?: boolean;
     /** Set for a quiet scene: left to itself the star only stirs (CALM: see star/moves/index.ts), during it and between showings. */
@@ -62,8 +93,11 @@ export interface Scene {
     turf: Turf;
     /** The daytime sky's gradient, top to bottom: [stop, colour]. */
     daySky?: readonly (readonly [number, string])[];
-    /** Its events, played in turn. */
+    /** Which of its stops is at the horizon, the land's far edge (left out, the stops are of the page's height). */
+    skyline?: number;
+    /** Its events, played in turn, and how long it rests between them (seconds, from, to: 13 to 20 if left out). */
     events: readonly SceneEvent[];
+    gap?: readonly [number, number];
     /** When it shows on the site, in words, and a description of it for screen readers. */
     when: string;
     alt: string;
@@ -100,6 +134,8 @@ export interface Scene {
     init?(world: World): void;
     /** Each time the scene begins, before reset: the 3D things that stand on its ground. */
     props?(world: World, stand: Stand): void;
+    /** All of those not behind the star go over it whole, however far back they reach (a flag's loose end, say). */
+    propsOver?: boolean;
     /** Each time the scene begins. */
     reset?(world: World): void;
     /** As one of its events starts (world.ev; go by its start, as world.t may still be the last frame's). */

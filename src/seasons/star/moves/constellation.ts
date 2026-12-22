@@ -17,9 +17,6 @@ export const constellation = (panes: readonly Pane[], picture: Picture, U: StarU
     root.add(conG);
     return {
         dur: 8,
-        pose(pose, { s }) {
-            pose.unfrost = body(s);
-        },
         show(m) {
             showing(() => m !== null);
             if (!m) return;

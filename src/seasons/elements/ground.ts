@@ -38,6 +38,21 @@ interface Laid {
 // For each engine running it: its ground.
 const state = new WeakMap<World, Laid>();
 
+/** Fades what is painted so far out towards the edge of an oval, its middle at 0, 0. */
+export const fadeOut = (g: CanvasRenderingContext2D, grx: number, gry: number) => {
+    g.save();
+    g.globalCompositeOperation = 'destination-in';
+    g.scale(1, gry / grx);
+    const mg = g.createRadialGradient(0, 0, 0, 0, 0, grx);
+    mg.addColorStop(0, 'rgba(0,0,0,1)');
+    mg.addColorStop(0.5, 'rgba(0,0,0,0.96)');
+    mg.addColorStop(0.78, 'rgba(0,0,0,0.55)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = mg;
+    g.fillRect(-grx, -grx, grx * 2, grx * 2);
+    g.restore();
+};
+
 /** As a scene begins: its ground is laid (after its turf: see types.ts). */
 export const layGround = (world: World) => {
     const { dpr, gx, gy, grx, gry, scene } = world,
@@ -93,18 +108,7 @@ export const layGround = (world: World) => {
             g.fillRect(x, y, 1.2, 1.2);
         }
     }
-    // Fade it out towards the edge of the oval.
-    g.globalCompositeOperation = 'destination-in';
-    g.save();
-    g.scale(1, gry / grx);
-    const mg = g.createRadialGradient(0, 0, 0, 0, 0, grx);
-    mg.addColorStop(0, 'rgba(0,0,0,1)');
-    mg.addColorStop(0.5, 'rgba(0,0,0,0.96)');
-    mg.addColorStop(0.78, 'rgba(0,0,0,0.55)');
-    mg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = mg;
-    g.fillRect(-grx, -grx, grx * 2, grx * 2);
-    g.restore();
+    fadeOut(g, grx, gry);
     state.set(world, { c, pw, ph, blades });
     if (!G.grass) return;
     const gr = G.grass;

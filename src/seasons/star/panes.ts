@@ -15,7 +15,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp01 } from '../../lib/util.ts';
 import { GLASS, GLASS_NIGHT, RIM } from '../config.ts';
-import { NSHIFT, RIPFN, TIDE, TIDE_HEAD, VSHIFT } from '../shaders.ts';
+import { FROST, NSHIFT, RIPFN, SUNLIT, TIDE, TIDE_HEAD, VSHIFT } from '../shaders.ts';
 import { LAYER_GAP, LAYERS, PIECES, SH, SW, WALL_SLICES, outline } from './pieces.ts';
 import type { Picture } from './picture.ts';
 import type { StarUniforms } from './uniforms.ts';
@@ -165,6 +165,23 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
                 sh.uniforms.uDark = U.uDark;
                 sh.uniforms.uSpot = U.uSpot;
                 sh.uniforms.uSpotA = U.uSpotA;
+                sh.uniforms.uFrost = U.uFrost;
+                sh.uniforms.uFrostAt = U.uFrostAt;
+                sh.uniforms.uFrosted = U.uFrosted;
+                sh.uniforms.uShape = U.uShape;
+                sh.uniforms.uSunAt = U.uSunAt;
+                sh.uniforms.uSunCol = U.uSunCol;
+                sh.uniforms.uSunny = U.uSunny;
+                sh.uniforms.uLampAt = U.uLampAt;
+                sh.uniforms.uLampCol = U.uLampCol;
+                sh.uniforms.uLamp = U.uLamp;
+                sh.uniforms.uLampGlass = U.uLampGlass;
+                sh.uniforms.uSunGlass = U.uSunGlass;
+                sh.uniforms.uBow = U.uBow;
+                sh.uniforms.uBowA = U.uBowA;
+                sh.uniforms.uRime = U.uRime;
+                sh.uniforms.uGlow = U.uGlow;
+                sh.uniforms.uGlowA = U.uGlowA;
                 sh.uniforms.uPC = uPC;
                 sh.vertexShader =
                     'varying vec3 vTW;\nvarying vec2 vSP;\nuniform vec2 uPC;\n' +
@@ -174,6 +191,8 @@ export const makePanes = ({ px, piece, paint, cover, rim: edge }: Picture, U: St
                     );
                 sh.fragmentShader =
                     TIDE_HEAD +
+                    FROST +
+                    SUNLIT +
                     sh.fragmentShader.replace(
                         '#include <dithering_fragment>',
                         '#include <dithering_fragment>\n' + TIDE,

@@ -8,10 +8,15 @@ type Stops = readonly (readonly [number, string])[];
 // For each engine running it: the last still sky painted, and whose it is.
 const state = new WeakMap<World, { c: HTMLCanvasElement; scene: Scene }>();
 
-/** Paints a sky top to bottom, at the canvas's current alpha. */
-export function paintSky(c: CanvasRenderingContext2D, { w, h }: World, stops: Stops) {
+/** Paints a sky top to bottom, at the canvas's current alpha. skyline: the stop that is at the horizon, if one is. */
+export function paintSky(c: CanvasRenderingContext2D, { w, h, gy, gry }: World, stops: Stops, skyline?: number) {
     const gr = c.createLinearGradient(0, 0, 0, h);
-    stops.forEach(([at, col]) => gr.addColorStop(at, col));
+    const far = (gy - gry) / h,
+        place = (at: number) => {
+            if (skyline === undefined) return at;
+            return at < skyline ? (at / skyline) * far : far + ((at - skyline) / (1 - skyline)) * (1 - far);
+        };
+    stops.forEach(([at, col]) => gr.addColorStop(place(at), col));
     c.fillStyle = gr;
     c.fillRect(0, 0, w, h);
 }
@@ -29,7 +34,7 @@ export function layBackdrop(world: World, scene: Scene, stops: Stops) {
         c.height = height;
         const g = c.getContext('2d', { alpha: false })!;
         g.scale(dpr, dpr);
-        paintSky(g, world, stops);
+        paintSky(g, world, stops, stops === scene.daySky ? scene.skyline : undefined);
         scene.stillSky?.(g, world);
         state.set(world, (kept = { c, scene }));
     }

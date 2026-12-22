@@ -13,8 +13,6 @@ export interface Pose {
     breath: number;
     /** How much of the ripple's wave there is, and its light: low, from the side. */
     wave: number;
-    /** How far the star has moved off its flat outline, which the frosted glass behind it can't follow. */
-    unfrost: number;
     /** How far the whole star comes towards us (star pixels), and rocks in its own plane (radians). */
     near: number;
     rock: number;
@@ -25,12 +23,13 @@ export interface Pose {
 }
 
 /** Where a move is: seconds since it started (it stays a little after its end, to settle), the same stopped at its end, and
- * how much of it is done (0 to 1); and the seconds since the last frame. */
+ * how much of it is done (0 to 1); the seconds since the last frame; and how much of the scene is showing (0 to 1). */
 export interface Playing {
     since: number;
     s: number;
     u: number;
     dt: number;
+    pres: number;
 }
 
 export interface Move {

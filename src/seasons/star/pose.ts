@@ -20,13 +20,15 @@ interface Star {
     moves: Moves;
 }
 /** What moves it now: the time (t, seconds, and ms, since the scene began; dt since the last frame), how far through its rise
- * it is (0 to 1, null when it isn't rising), its move, how much it is shuddering and how hard a gust blows (0 to 1). */
+ * it is (0 to 1, null when it isn't rising), its move, how much of the scene is showing, how much it is shuddering and how
+ * hard a gust blows (each 0 to 1). */
 interface Now {
     t: number;
     ms: number;
     dt: number;
     rise: number | null;
     move: { name: MoveName; start: number } | null;
+    pres: number;
     shake: number;
     gust: number;
 }
@@ -37,7 +39,6 @@ const atRest = (): Pose => ({
     deep: 0,
     breath: 0,
     wave: 0,
-    unfrost: 0,
     near: 0,
     rock: 0,
     tiltV: 0,
@@ -60,7 +61,7 @@ export const makePoser = ({ panes, root, scene, hemi, key, rim, U, moves }: Star
     // How far a gust has pushed the star across, and how fast it is going.
     let shove = 0,
         shoveV = 0;
-    return ({ t, ms, dt, rise, move, shake, gust }: Now): Pose => {
+    return ({ t, ms, dt, rise, move, pres, shake, gust }: Now): Pose => {
         const pose = atRest();
         let playing: Move | null = move && moves[move.name],
             m: Playing | null = null;
@@ -72,7 +73,7 @@ export const makePoser = ({ panes, root, scene, hemi, key, rim, U, moves }: Star
             } else {
                 const since = t - move.start,
                     u = clamp01(since / playing.dur);
-                m = { since, u, s: u * playing.dur, dt };
+                m = { since, u, s: u * playing.dur, dt, pres };
             }
         }
         if (rise !== null) riseTo(pose, rise);
@@ -125,6 +126,7 @@ export const makePoser = ({ panes, root, scene, hemi, key, rim, U, moves }: Star
         root.position.x = shove;
         root.position.y = 0;
         root.position.z = pose.near;
+        root.scale.setScalar(1);
         if (m) playing?.turn?.(root, m);
         root.updateMatrixWorld(true);
 

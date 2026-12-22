@@ -1,6 +1,140 @@
 // GLSL pieces patched into three.js's own shaders.
 import { SW, SH } from './star/pieces.ts';
 
+/** The star's frosted glass, for any shader that shows its picture: puts what is behind the star, blurred, under a colour (in
+ * sRGB, as last thing). at: where on the star this is (0 to 1 each way, y up); face: which way it faces (seen from the camera), so
+ * a pane turned away bends what is behind it; much: how much (0 to 1). */
+export const FROST = `
+uniform sampler2D uFrost, uShape;
+uniform vec3 uFrostAt;
+uniform float uFrosted;
+vec4 frosted(vec4 c, vec2 at, vec2 face, float much) {
+  if (uFrosted * much <= 0.0) return c;
+  vec4 f = texture2D(uFrost, (gl_FragCoord.xy - face * uFrostAt.z) * uFrostAt.xy);
+  float under = f.a * uFrosted * much * texture2D(uShape, at).a * (1.0 - c.a), a = c.a + under;
+  return a <= 0.0 ? c : vec4((c.rgb * c.a + f.rgb * under) / a, a);
+}
+`;
+
+/** The scene's sun on the star, and its frost: each piece's edges that face it catch the light, and it warms the glass and paint near it. c: a
+ * colour (in sRGB, after the frost); at: where on the star this is (star pixels); now: where that is at the moment, its piece having
+ * moved (the same, at rest). */
+export const SUNLIT = `
+uniform vec3 uSunAt, uSunCol;
+uniform vec2 uSunny;
+uniform vec3 uLampAt, uLampCol;
+uniform float uLamp, uLampGlass, uSunGlass, uBowA;
+uniform vec4 uBow;
+uniform float uRime, uGlowA;
+uniform sampler2D uGlow;
+float solid(vec2 p) { return texture2D(uShape, vec2(p.x / ${SW}.0, 1.0 - p.y / ${SH}.0)).a; }
+float grain(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f *= f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+// Frost growing in from the edges of each piece, thick at the edge and feathery inside.
+vec4 rimed(vec4 c, vec2 at) {
+  if (uRime <= 0.0) return c;
+  float open = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854 + 0.3;
+    open += 2.0 - solid(at + 7.0 * vec2(cos(a), sin(a))) - solid(at + 17.0 * vec2(cos(a), sin(a)));
+  }
+  float fern = 0.5 * grain(at * vec2(0.16, 0.05) + at.yx * 0.05) + 0.3 * grain(at * vec2(0.09, 0.34)) + 0.2 * grain(at * 0.7);
+  float ice = uRime * smoothstep(0.16, 0.62, open / 8.0 + (fern - 0.5) * 0.75) * smoothstep(0.02, 0.16, open / 8.0);
+  float white = ice * (0.5 + 0.32 * fern);
+  c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0), white);
+  c.a = max(c.a, white * solid(at));
+  return c;
+}
+// A light on it: where from and its reach, its colour, how much it catches the edges and warms the rest, and how much of the edges'
+// share they get however far off they are.
+vec4 lit(vec4 c, vec2 at, vec2 now, vec3 from, vec3 col, vec2 much2, float always) {
+  if (much2.x + much2.y <= 0.0) return c;
+  vec2 to = from.xy - now;
+  float far = length(to), near = exp(-far / from.z);
+  // (Which way that is on the piece itself, however it has turned.)
+  mat2 here = mat2(dFdx(now), dFdy(now));
+  if (abs(determinant(here)) > 1e-6) to = mat2(dFdx(at), dFdy(at)) * inverse(here) * to;
+  to /= max(length(to), 1.0);
+  // (An edge: the glass ends a little way towards the sun. A bright line along it, and a glow inside that.)
+  float line = 1.0 - solid(at + to * 3.2), glow = 0.6 * (1.0 - solid(at + to * 8.0)) + 0.4 * (1.0 - solid(at + to * 16.0));
+  float much = much2.x * (always + (1.0 - always) * near), warm = much2.y * near;
+  // The clear glass takes its colour; the paint keeps its own, brighter.
+  float clear = smoothstep(0.55, 0.85, min(c.r, min(c.g, c.b)));
+  c.rgb = mix(c.rgb * (1.0 + 0.28 * warm), mix(c.rgb, col, warm), clear);
+  c.rgb = 1.0 - (1.0 - c.rgb) * (1.0 - col * 0.42 * much * glow);
+  c.rgb = mix(c.rgb, col, min(much * line, 1.0));
+  c.a = max(c.a, min(much * line, 1.0) * solid(at));
+  return c;
+}
+// A rainbow's colours, violet (0) to red (1), paled.
+vec3 spectrum(float u) {
+  vec3 hue = abs(fract(mix(0.76, -0.01, clamp(u, 0.0, 1.0)) + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0;
+  return mix(vec3(1.0), clamp(hue, 0.0, 1.0), 0.72);
+}
+// The small lights lying on it (they move with its pieces): each colours the clear glass and the frost round it, and the cut edges near
+// it; the paint all but keeps its own.
+vec4 glowing(vec4 c, vec2 at) {
+  if (uGlowA <= 0.0) return c;
+  vec3 g = texture2D(uGlow, vec2(at.x / ${SW}.0, 1.0 - at.y / ${SH}.0)).rgb;
+  float much = max(g.r, max(g.g, g.b));
+  if (much < 0.01) return c;
+  vec3 hue = g / much;
+  much *= uGlowA;
+  float clear = smoothstep(0.5, 0.85, min(c.r, min(c.g, c.b)));
+  float edge = 1.0 - 0.25 * (solid(at + vec2(4, 0)) + solid(at - vec2(4, 0)) + solid(at + vec2(0, 4)) + solid(at - vec2(0, 4)));
+  c.rgb = mix(c.rgb * (1.0 + 0.4 * much * hue), mix(c.rgb, hue, 0.62 * much), clear);
+  c.rgb = mix(c.rgb, mix(hue, vec3(1.0), 0.25), min(1.0, 1.5 * edge * much));
+  c.a = max(c.a, much * max(0.62 * clear, min(1.0, 1.5 * edge)) * solid(at));
+  return c;
+}
+// Dark glass at night (dim, and near enough grey, where the paint is blue) filling with a light's colour, most of all near it.
+vec4 filled(vec4 c, vec2 at, vec2 now, vec3 from, vec3 col, float much) {
+  if (much <= 0.0) return c;
+  float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+  float fill = 0.62 * much * exp(-distance(from.xy, now) / from.z) * (1.0 - smoothstep(0.24, 0.5, top - low)) * (1.0 - smoothstep(0.6, 0.9, low));
+  // (Deeper than the light itself: mixed with the blue of the night it would go grey.)
+  c.rgb = mix(c.rgb, pow(col, vec3(1.7)) * (0.55 + 0.6 * top), fill);
+  c.a = max(c.a, fill * solid(at));
+  return c;
+}
+// The scene's sun, its lamp, its small lights and its rainbow.
+vec4 sunlit(vec4 c, vec2 at, vec2 now) {
+  c = lit(c, at, now, uSunAt, uSunCol, uSunny, 0.28);
+  c = lit(c, at, now, uLampAt, uLampCol, vec2(uLamp, uLamp * 0.85), 0.0);
+  c = filled(c, at, now, uSunAt, uSunCol, uSunGlass);
+  c = filled(c, at, now, uLampAt, uLampCol, uLamp * uLampGlass);
+  c = glowing(c, at);
+  if (uBowA <= 0.0) return c;
+  // A rainbow behind it: where that crosses the star its glass spreads the colours, softly, wider than the bow (the paint all but
+  // keeps its own); and the edges that face it catch them, fading with how far off it is.
+  vec2 away = now - uBow.xy;
+  float far = length(away), over = (far - uBow.z) / uBow.w + 0.5;
+  float bow = uBowA * smoothstep(-0.22, 0.12, over) * smoothstep(1.22, 0.88, over);
+  float clear = smoothstep(0.5, 0.8, min(c.r, min(c.g, c.b)));
+  vec3 hue = spectrum(over);
+  c.rgb = mix(c.rgb, mix(c.rgb * (0.72 + 0.5 * hue) + 0.12 * hue, hue, clear * 0.75), bow * mix(0.1, 0.5, clear));
+  c.a = max(c.a, bow * 0.6 * clear * solid(at));
+  // (Which way out is on the piece itself, however it has turned.)
+  mat2 here = mat2(dFdx(now), dFdy(now));
+  if (abs(determinant(here)) > 1e-6) away = mat2(dFdx(at), dFdy(at)) * inverse(here) * away;
+  away /= max(length(away), 1.0);
+  float gap = max(0.0, abs(far - uBow.z) - 0.17 * uBow.w), shine = uBowA * exp(-gap / 120.0);
+  // (Inside the bow the edges facing out, outside it those facing in, and under it both.)
+  float inward = smoothstep(-0.2, 0.2, over - 0.5);
+  vec2 line2 = vec2(1.0 - solid(at + away * 4.2), 1.0 - solid(at - away * 4.2));
+  vec2 glow2 = 1.0 - 0.6 * vec2(solid(at + away * 10.0), solid(at - away * 10.0)) - 0.4 * vec2(solid(at + away * 20.0), solid(at - away * 20.0));
+  float line = mix(line2.x, line2.y, inward), glow = mix(glow2.x, glow2.y, inward);
+  c.rgb = mix(c.rgb, hue, shine * glow * 0.6);
+  c.rgb = mix(c.rgb, mix(hue, vec3(1.0), 0.3), min(1.0, shine * line * 1.2));
+  c.a = max(c.a, min(1.0, shine * max(line, glow * 0.5)) * solid(at));
+  return c;
+}
+`;
+
 // Paint pieces ripple in the wind and shimmer in the heat: the shift is in world units, before the camera.
 export const VSHIFT = `#include <begin_vertex>
   vec4 wq = modelMatrix * vec4(position, 1.0);
@@ -70,6 +204,8 @@ if (uDark > 0.0) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.10, 0.13, 0.22) + vec3(0.012, 0.02, 0.05), dk);
   if (uLayer < 0.5) gl_FragColor.a = mix(gl_FragColor.a, max(gl_FragColor.a, 0.94 * smoothstep(0.0, 0.14, gl_FragColor.a)), dk);
 }
+if (uLayer < 0.5) gl_FragColor = frosted(gl_FragColor, vec2(vSP.x / ${SW}.0, 1.0 - vSP.y / ${SH}.0), normal.xy, 1.0);
+if (gl_FragColor.a > 0.0) gl_FragColor = sunlit(rimed(gl_FragColor, vSP), vSP, vec2(vTW.x + 397.0, 378.0 - vTW.y));
 gl_FragColor.a *= uShow;
 `;
 export const RIPFN = `
