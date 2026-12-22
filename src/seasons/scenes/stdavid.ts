@@ -2,13 +2,14 @@
 // leeks on the right, and the red dragon of Wales flying past behind the star.
 import { breeze } from '../elements/breeze.ts';
 import { SPRING_SKY } from '../elements/daysky.ts';
-import { flyDragon, standDragon } from '../elements/dragon.ts';
+import { dragonFire, flyDragon, standDragon } from '../elements/dragon.ts';
 import { SPRING_GRASS } from '../elements/ground.ts';
 import { bulb, drawTufts, plantMeadow, SPRING_GREENS } from '../elements/meadow.ts';
 import type { Meadow } from '../elements/meadow.ts';
 import { drawPaleSun } from '../elements/palesun.ts';
 import { drawStems } from '../elements/stems.ts';
 import { clamp01, easeOutBack } from '../../lib/util.ts';
+import { PERCH } from '../star/moves/perch.ts';
 import type { Scene } from '../types.ts';
 
 // A leek standing in the grass at (x, y), about 150 px tall at scale 1: roots, a white shaft greening upwards and
@@ -115,14 +116,19 @@ export const stdavid: Scene = {
     turf: SPRING_GRASS,
     daySky: SPRING_SKY,
     sunlight: { at: SUN, reach: 380, colour: '#ffeec0', edges: 0.95, warmth: 0.5 },
-    events: [{ id: 'dragon', label: 'dragon', dur: 11.5 }],
+    events: [
+        { id: 'dragon', label: 'dragon', dur: 11.5 },
+        // (Every few flights, it stops for a rest.)
+        { id: 'landing', label: 'the dragon landing on the star', dur: PERCH.dur, oneIn: 3, move: 'perch' },
+    ],
     when: '1st March',
-    alt: 'The star in low early sunshine above a drift of daffodils and a row of leeks in the grass, and a red Welsh dragon flying past behind it',
+    alt: 'The star in low early sunshine above a drift of daffodils and a row of leeks in the grass, and a red Welsh dragon flying past behind it, or now and then landing on one of its arms',
     shows: (d) => d.getMonth() === 2 && d.getDate() === 1,
 
     keyFrom: [760, 620, 620],
     props: (_, stand) => standDragon(stand),
     behindEvents: flyDragon,
+    front: dragonFire,
 
     ground({ fc, X, Y, s, t }) {
         // A row of leeks standing in the grass on the right.

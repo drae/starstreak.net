@@ -14,6 +14,7 @@ import { flip } from './flip.ts';
 import { glint } from './glint.ts';
 import { lantern } from './lantern.ts';
 import { maple } from './maple.ts';
+import { perch } from './perch.ts';
 import { pool } from './pool.ts';
 import { ripple } from './ripple.ts';
 import { spin } from './spin.ts';
@@ -46,10 +47,11 @@ export const makeMoves = (panes: readonly Pane[], picture: Picture, U: StarUnifo
     lantern: lantern(picture, root),
     maple: maple(panes, U, root),
     stripes: flag(panes, U, root, paintStripes),
+    perch: perch(),
 });
 
 /** Those only played as a scene's event (see SceneEvent.move): never of the star's own accord, nor in the menu. */
-export const SCENE_ONLY = ['maple', 'stripes'] as const;
+export const SCENE_ONLY = ['maple', 'stripes', 'perch'] as const;
 
 /** Those that only play with no scene showing: the empty glass, the night sky and the dark ignore a scene's light. */
 export const ALONE_ONLY: readonly string[] = ['tide', 'constellation', 'splat', 'pool', 'spotlight', 'lantern'];
