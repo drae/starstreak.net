@@ -16,6 +16,12 @@ import { midwinter } from './midwinter.ts';
 import { halloween } from './halloween.ts';
 import { bonfire } from './bonfire.ts';
 import { remembrance } from './remembrance.ts';
+import { anzac } from './anzac.ts';
+import { kingsday } from './kingsday.ts';
+import { canada } from './canada.ts';
+import { independence } from './independence.ts';
+import { bastille } from './bastille.ts';
+import { ukraine } from './ukraine.ts';
 import type { Scene, SceneEvent } from '../types.ts';
 
 /** All the scenes; a tour visits them in this order. */
@@ -36,6 +42,12 @@ export const SCENES: Record<string, Scene> = {
     halloween,
     bonfire,
     remembrance,
+    anzac,
+    kingsday,
+    canada,
+    independence,
+    bastille,
+    ukraine,
 };
 
 /** The order the scenes are asked whether it is their day: special days before the seasons they fall in. */
@@ -45,8 +57,14 @@ const DATE_ORDER = [
     'stdavid',
     'stpatrick',
     'stgeorge',
+    'anzac',
     'halloween',
+    'kingsday',
     'midsummer',
+    'canada',
+    'independence',
+    'bastille',
+    'ukraine',
     'bonfire',
     'remembrance',
     'standrew',
@@ -67,8 +85,14 @@ export const YEAR_ORDER = [
     'stpatrick',
     'easter',
     'stgeorge',
+    'anzac',
     'summer',
+    'kingsday',
     'midsummer',
+    'canada',
+    'independence',
+    'bastille',
+    'ukraine',
     'autumn',
     'halloween',
     'bonfire',
