@@ -86,11 +86,30 @@ void main(){
 
 // The table the noise is read from: 256 by 256 whole points (it repeats beyond), each with its random number and those of
 // the points right, above, and above right of it, so one read gives all four corners of a cell. Working the numbers out
-// for every sample was most of the aurora's cost.
-const TABLE = `precision highp float;
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-void main(){vec2 i=floor(gl_FragCoord.xy);i-=256.*step(128.,i);
-  gl_FragColor=vec4(h21(i),h21(i+vec2(1.,0.)),h21(i+vec2(0.,1.)),h21(i+1.));}`;
+// for every sample was most of the aurora's cost. (Made here, not on the GPU: there, a point's number could round
+// differently for each of its neighbours, and the noise jumped between cells, which showed as fine lines by the curtains.)
+const noiseTable = () => {
+    const fract = (v: number) => v - Math.floor(v),
+        xs = Array.from({ length: 256 }, (_, i) => fract((i < 128 ? i : i - 256) * 123.34)),
+        ys = Array.from({ length: 256 }, (_, i) => fract((i < 128 ? i : i - 256) * 456.21)),
+        out = new Uint8Array(256 * 256 * 4);
+    for (let r = 0; r < 256; r++)
+        for (let c = 0; c < 256; c++) {
+            const x = xs[c],
+                y = ys[r],
+                d = x * (x + 45.32) + y * (y + 45.32),
+                v = Math.round(255 * fract((x + d) * (y + d))),
+                // (The points left of and below this one, whose neighbour it is.)
+                left = (c + 255) & 255,
+                below = ((r + 255) & 255) * 256,
+                row = r * 256;
+            out[(row + c) * 4] = v;
+            out[(row + left) * 4 + 1] = v;
+            out[(below + c) * 4 + 2] = v;
+            out[(below + left) * 4 + 3] = v;
+        }
+    return out;
+};
 
 // What shows: between the last two pictures of the aurora, K of the way from A to Z.
 const BLEND = `precision highp float;
@@ -133,8 +152,8 @@ let pending: {
     cv: HTMLCanvasElement;
     gl: WebGLRenderingContext;
     pg: WebGLProgram;
-    table: WebGLProgram;
     blend: WebGLProgram;
+    noise: Uint8Array;
     done: number | null;
 } | null = null;
 let gpu: Gpu | null = null;
@@ -175,8 +194,8 @@ export function prepareAurora() {
         cv,
         gl,
         pg: program(FS),
-        table: program(TABLE),
         blend: program(BLEND),
+        noise: noiseTable(),
         done: par ? par.COMPLETION_STATUS_KHR : null,
     };
 }
@@ -189,10 +208,10 @@ export function prepareAurora() {
 export function auroraReady() {
     if (gpu) return true;
     if (!pending) return false;
-    const { cv, gl, pg, table, blend, done } = pending;
-    if (done !== null && ![pg, table, blend].every((p) => gl.getProgramParameter(p, done))) return false;
+    const { cv, gl, pg, blend, noise, done } = pending;
+    if (done !== null && ![pg, blend].every((p) => gl.getProgramParameter(p, done))) return false;
     pending = null;
-    if (![pg, table, blend].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS))) {
+    if (![pg, blend].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS))) {
         failed = true;
         return false;
     }
@@ -200,26 +219,11 @@ export function auroraReady() {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    // The noise table, drawn into its texture (which stays bound).
+    // The noise table's texture (which stays bound).
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    const fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(
-        gl.FRAMEBUFFER,
-        gl.COLOR_ATTACHMENT0,
-        gl.TEXTURE_2D,
-        gl.getParameter(gl.TEXTURE_BINDING_2D),
-        0,
-    );
-    gl.viewport(0, 0, 256, 256);
-    gl.useProgram(table);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteFramebuffer(fb);
-    gl.deleteProgram(table);
     gl.useProgram(pg);
     const uniforms = (p: WebGLProgram, names: string[]) =>
         Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) as Uniforms;
