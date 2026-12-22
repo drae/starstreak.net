@@ -31,7 +31,7 @@ back after a rest. Now and then the star does something by itself: it tilts, bre
 them round or passes them round clockwise, and whatever is on it responds. The small menu at the bottom right shows the
 other scenes out of season, a single scene's events or the star's moves one after another, or a tour of them all.
 
-The scenes are drawn by a three.js engine (`src/seasons/engine.js`) that loads after the page first paints and
+The scenes are drawn by a three.js engine (`src/seasons/engine.ts`) that loads after the page first paints and
 takes over once it has drawn. Each scene has its own file in `src/seasons/scenes/` (its name, dates, events and
 colours), what the scenes are made of (snow, flowers, rain, fireworks, the sleigh, the ground and so on) is in
 `src/seasons/elements/`, the star's pieces and moves are in `src/seasons/star/`,

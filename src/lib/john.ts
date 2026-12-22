@@ -6,7 +6,7 @@
 // Drawn on one 2D canvas. Everything that does not move (the snow patch, the tree, its decorations and the presents)
 // is painted once per size into two pictures, one by day and one by night, and blended between; each frame then adds
 // the sky, the fireworks, the snow on the boughs, the lights, the star and the falling snow. The snow patch, the
-// fireworks, the light patterns and the bulbs follow the scenes on the home page (src/seasons/engine.js).
+// fireworks, the light patterns and the bulbs follow the scenes on the home page (src/seasons/engine.ts).
 import { rand, pick, clamp01, smooth, easeOut, lerp, mixColour, tone } from './util.ts';
 
 type Pt = [number, number];
