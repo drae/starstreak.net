@@ -77,11 +77,27 @@ const collect = () => {
     };
 };
 
+/** One spray: which way out of the tree it is (ox, oz), which way it points (dx, dz), how far out and up it starts, its size,
+ * how far down it hangs, its roll and how light it is. */
+interface Spray {
+    ox: number;
+    oz: number;
+    dx: number;
+    dz: number;
+    r: number;
+    y: number;
+    long: number;
+    wide: number;
+    droop: number;
+    roll: number;
+    tone: number;
+}
+
 const TIERS = 9;
 
 /** A pine's shape, its foot at 0, 0, 0: so tall, and its boughs reaching so far at the bottom. (Its sprays go back to front, as
- * seen from in front.) */
-export const makeConifer = (tall: number, reach: number) => {
+ * seen from in front.) bushy: how much thicker its boughs are than a wild one's. */
+export const makeConifer = (tall: number, reach: number, bushy = 1) => {
     const hem = tall * 0.1,
         // How far the boughs reach at a height, and each tier's top and bottom.
         coneAt = (y: number) => reach * clamp01((tall - y) / (tall - hem)) ** 0.9,
@@ -106,13 +122,40 @@ export const makeConifer = (tall: number, reach: number) => {
             }
         };
     ring(hem * 1.6, reach * 0.07, -2, reach * 0.09, BARK);
-    tiers.forEach(({ top, foot, inner, outer }) => ring(top, inner * 0.5, lerp(top, foot, 0.86), outer * 0.7, DEEP));
+    // (A bushy one's top few have only its stem: its boughs grow from that there; see the crown below.)
+    const CROWN = bushy > 1 ? 4 : 0;
+    tiers.forEach(({ top, foot, inner, outer }, i) => {
+        if (i >= CROWN) ring(top, inner * 0.5, lerp(top, foot, 0.86), outer * 0.7, DEEP);
+    });
+    if (CROWN) ring(tall * 0.97, reach * 0.008, tiers[CROWN - 1].foot, reach * 0.045, BARK);
 
     // The sprays.
     const cards: { z: number; put: () => void }[] = [],
         needles = collect();
-    tiers.forEach(({ top, foot, inner, outer }) => {
-        const n = Math.round(14 + 46 * (outer / reach));
+    const grow = ({ ox, oz, dx, dz, r, y, long, wide, droop, roll, tone }: Spray) => {
+        // Three ribs across it, so it bows down and lifts a little at its tip.
+        const c = [green(tone - 0.2), green(tone), green(tone + 0.16)];
+        let was = -1;
+        [0, 0.5, 1].forEach((f, j) => {
+            const out = long * f * Math.cos(droop),
+                down = long * (Math.sin(droop) * f + 0.1 * Math.sin(Math.PI * f)),
+                mx = ox * r + dx * out,
+                mz = oz * r + dz * out,
+                my = y - down,
+                // Across it: level, tipped by its roll; and facing us somewhat, or it would be seen edge on.
+                [sx, sy, sz] = [dz * Math.cos(roll), Math.sin(roll) + 0.55 * ox, -dx * Math.cos(roll)],
+                sl = (wide / 2) * (1 - 0.15 * f) * (1 / Math.hypot(sx, sy, sz));
+            // (Lit as the round of the tree, not each on its own.)
+            const nl = Math.hypot(ox, 0.75, oz),
+                normal = [ox / nl, 0.75 / nl, oz / nl] as const,
+                p = needles.corner([mx - sx * sl, my - sy * sl, mz - sz * sl], normal, f, 0, c[j]);
+            needles.corner([mx + sx * sl, my + sy * sl, mz + sz * sl], normal, f, 1, c[j]);
+            if (was >= 0) needles.quad(was, was + 1, p, p + 1);
+            was = p;
+        });
+    };
+    tiers.slice(CROWN).forEach(({ top, foot, inner, outer }) => {
+        const n = Math.round((14 + 46 * (outer / reach)) * bushy ** 2);
         for (let i = 0; i < n; i++) {
             const v = 1 - rand(0, 1) ** 1.35,
                 // (Evenly round it, a little out of step.)
@@ -123,7 +166,7 @@ export const makeConifer = (tall: number, reach: number) => {
             const r = lerp(inner, outer, v ** 0.75) * rand(0.7, 0.84),
                 y = lerp(top, foot, v),
                 long = reach * (0.2 + 0.2 * (outer / reach)) * rand(0.8, 1.2),
-                wide = long * 0.62,
+                wide = long * 0.62 * bushy ** 0.5,
                 // Out and down; those coming towards us splay to either side.
                 splay = rand(-0.75, 0.75) * oz,
                 droop = 0.38 + 0.28 * v + rand(-0.12, 0.12),
@@ -136,31 +179,45 @@ export const makeConifer = (tall: number, reach: number) => {
                     0.26 * v +
                     0.1 * (y / tall) +
                     rand(-0.1, 0.1);
-            const put = () => {
-                // Three ribs across it, so it bows down and lifts a little at its tip.
-                const c = [green(tone - 0.2), green(tone), green(tone + 0.16)];
-                let was = -1;
-                [0, 0.5, 1].forEach((f, j) => {
-                    const out = long * f * Math.cos(droop),
-                        down = long * (Math.sin(droop) * f + 0.1 * Math.sin(Math.PI * f)),
-                        mx = ox * r + dx * out,
-                        mz = oz * r + dz * out,
-                        my = y - down,
-                        // Across it: level, tipped by its roll; and facing us somewhat, or it would be seen edge on.
-                        [sx, sy, sz] = [dz * Math.cos(roll), Math.sin(roll) + 0.55 * ox, -dx * Math.cos(roll)],
-                        sl = (wide / 2) * (1 - 0.15 * f) * (1 / Math.hypot(sx, sy, sz));
-                    // (Lit as the round of the tree, not each on its own.)
-                    const nl = Math.hypot(ox, 0.75, oz),
-                        normal = [ox / nl, 0.75 / nl, oz / nl] as const,
-                        p = needles.corner([mx - sx * sl, my - sy * sl, mz - sz * sl], normal, f, 0, c[j]);
-                    needles.corner([mx + sx * sl, my + sy * sl, mz + sz * sl], normal, f, 1, c[j]);
-                    if (was >= 0) needles.quad(was, was + 1, p, p + 1);
-                    was = p;
-                });
-            };
-            cards.push({ z: oz * r, put });
+            cards.push({ z: oz * r, put: () => grow({ ox, oz, dx, dz, r, y, long, wide, droop, roll, tone }) });
         }
     });
+    // The crown: boughs growing out of the stem itself, all the way up it, each whorl hanging over the one below, shorter and
+    // lifting more towards the tip.
+    if (CROWN) {
+        const from = tiers[CROWN - 1].foot,
+            ROWS = 15;
+        for (let row = 0; row < ROWS; row++) {
+            const f = row / (ROWS - 1),
+                y = lerp(from + tall * 0.03, tall * 0.965, f),
+                n = Math.round(lerp(19, 9, f));
+            for (let i = 0; i < n; i++) {
+                const a = ((i + (row % 2) / 2 + rand(-0.2, 0.2)) / n) * Math.PI * 2,
+                    [ox, oz] = [Math.sin(a), Math.cos(a)];
+                if (oz < -0.45) continue;
+                const long = (coneAt(y) * 1.2 + reach * 0.09) * rand(0.88, 1.1);
+                cards.push({
+                    // (Those higher up over those below.)
+                    z: oz * long * 0.5 + f,
+                    put: () =>
+                        grow({
+                            ox,
+                            oz,
+                            dx: ox,
+                            dz: oz,
+                            r: 0,
+                            y,
+                            long,
+                            wide: long * 0.6,
+                            // (Those towards us hang more, or we would see them end on.)
+                            droop: lerp(0.5, 0.3, f) + 0.45 * Math.max(0, oz) ** 2 + rand(-0.08, 0.08),
+                            roll: rand(-0.3, 0.3),
+                            tone: 0.42 + 0.2 * oz - 0.07 * ox + 0.12 * f + rand(-0.1, 0.1),
+                        }),
+                });
+            }
+        }
+    }
     // Its tip: a few straight up.
     [-0.16, 0.16, 0].forEach((lean, i) =>
         cards.push({

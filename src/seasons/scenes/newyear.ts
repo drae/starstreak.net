@@ -1,10 +1,10 @@
-// New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star. The snowman
-// has a party hat on.
+// New Year: fireworks over the snow, some bursting into the digits of the new year in an arc over the star.
 import { today } from '../../lib/today.ts';
 import { drawFireworks, fireLight, fireOnGround, fireworksOf, resetFireworks } from '../elements/fireworks.ts';
 import { SNOW } from '../elements/ground.ts';
 import { fallSnow, lieSnow, startSnow } from '../elements/snow.ts';
-import { standDrift, standSnowman, standTree } from '../elements/snowprops.ts';
+import { standDrift } from '../elements/snowprops.ts';
+import { standTree } from '../elements/xmastree.ts';
 import { clamp01, easeOut, rand } from '../../lib/util.ts';
 import type { Scene } from '../types.ts';
 import type { World } from '../world.ts';
@@ -98,7 +98,7 @@ export const newyear: Scene = {
     rime: 0.5,
     events: [{ id: 'message', label: 'firework message', dur: 8.5 }],
     when: '31st December–1st January',
-    alt: 'The star at night, a little frost on its glass, over snowy ground, where a snowman in a party hat stands by a snowdrift and a little tree with a single bauble, with fireworks bursting into the digits of the new year in an arc over its top, lighting the star and the snow in their colours',
+    alt: 'The star at night, a little frost on its glass, over snowy ground, where a Christmas tree with baubles, lights and a gold star stands by a snowdrift, with fireworks bursting into the digits of the new year in an arc over its top, lighting the star and the snow in their colours',
     shows: (d) => (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1),
 
     reset(world) {
@@ -175,10 +175,11 @@ export const newyear: Scene = {
     },
     afterGround: (world) => fireOnGround(world),
 
+    // (The tree stands in front of the star.)
+    propsOver: true,
     props(_, stand) {
         standDrift(stand);
         standTree(stand);
-        standSnowman(stand, true);
     },
 
     onStar: lieSnow,

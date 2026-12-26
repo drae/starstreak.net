@@ -7,7 +7,6 @@ import {
     DoubleSide,
     Group,
     Mesh,
-    PlaneGeometry,
     SphereGeometry,
     TorusGeometry,
 } from 'three';
@@ -17,7 +16,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { smooth } from '../../lib/util.ts';
 import { bake, canvasTex, std } from '../props.ts';
 import type { Stand } from '../types.ts';
-import { snowShadow } from './snowprops.ts';
+import { blownSnow, snowShadow } from './snowprops.ts';
 
 type Motif = 'stripes' | 'dots' | 'stars';
 /** A present: its width, height and depth, its paper (colour, pattern, the pattern's colour), and its ribbon's colour. */
@@ -71,22 +70,6 @@ const softBox = (w: number, h: number, d: number, r: number) => {
     geo.setAttribute('color', new BufferAttribute(shade, 3));
     return geo;
 };
-// A little snow the wind has pushed up against something, highest along the middle and thinning away to nothing all round.
-const nudge = (across: number, along: number, high: number) => {
-    const geo = new PlaneGeometry(across, along, 18, 24).rotateX(-Math.PI / 2),
-        { position } = geo.attributes,
-        fade = new Float32Array(position.count * 4);
-    for (let i = 0; i < position.count; i++) {
-        const u = (position.getX(i) / across) * 2,
-            v = (position.getZ(i) / along) * 2,
-            k = smooth(1 - Math.hypot(u, v * (1 + 0.12 * Math.sin(u * 5 + along))));
-        position.setY(i, high * k);
-        fade.set([1, 1, 1, Math.min(1, k * 4)], i * 4);
-    }
-    geo.setAttribute('color', new BufferAttribute(fade, 4));
-    geo.computeVertexNormals();
-    return geo;
-};
 
 // A box in its paper, tied both ways round with a ribbon, a bow with tails on top.
 const makeTied = ([bw, bh, bd, base, motif, mark, ribbon]: Present) => {
@@ -125,10 +108,7 @@ const makeTied = ([bw, bh, bd, base, motif, mark, ribbon]: Present) => {
 // It stood in the snow: its shadow, and a little snow blown up against it.
 const settle = (grp: Object3D, [bw, bh, bd]: Present) => {
     // (The wind, and the snow with it, is from the left.)
-    const drift = new Mesh(
-        nudge(bw * 0.3 + 16, bd * 1.35, 5 + bh * 0.09),
-        std(0xe3eaf5, { roughness: 1, emissive: 0x20262f, vertexColors: true, transparent: true, depthWrite: false }),
-    );
+    const drift = blownSnow(bw * 0.3 + 16, bd * 1.35, 5 + bh * 0.09);
     drift.position.x = -bw / 2;
     const shadow = snowShadow(bw * 2.3, bd * 1.9);
     const whole = new Group();
@@ -323,26 +303,27 @@ const LITTER: readonly [
     size: number,
     turn: number,
 ][] = [
-    ['ball', 372, 0.75, 0, 21, 0.4],
-    ['ball', 418, 0.35, 2, 17, 1.7],
-    ['ball', 130, 1.12, 4, 16, 2.6],
-    ['ball', 455, 0.92, 6, 13, 0.9],
-    ['scrap', 330, 1.1, 0, 92, -0.3],
-    ['scrap', 440, 0.62, 4, 80, 0.5],
-    ['scrap', 205, 1.15, 2, 74, 2.7],
-    ['ribbon', 390, 1.08, 0, 66, 0.25],
-    ['ribbon', 262, 1.18, 4, 54, -0.4],
+    ['ball', 262, 0.42, 0, 21, 0.4],
+    ['ball', 300, 0.15, 2, 17, 1.7],
+    ['ball', -95, 0.62, 4, 16, 2.6],
+    ['ball', 330, 0.58, 6, 13, 0.9],
+    ['scrap', 268, 0.76, 0, 92, -0.3],
+    ['scrap', 345, 0.36, 4, 80, 0.5],
+    ['scrap', 232, 0.84, 2, 74, 2.7],
+    ['ribbon', 305, 0.8, 0, 66, 0.25],
+    ['ribbon', -60, 0.8, 4, 54, -0.4],
 ];
 
-// Grouped on the left: a back row, a front row and one off to the side; one stacked on another.
+// Close round the foot of the tree (see xmastree.ts), nestled under its boughs: two at the back, showing either side, one to the
+// right, and the rest in front.
 const PRESENT_SET: [x: number, depth: number, present: Present, turn: number][] = [
-    [20, 0.1, [58, 42, 50, '#b3202a', 'stripes', '#d94a4a', '#f2d06b'], 0.45],
-    [105, 0.1, [50, 62, 50, '#1f6e43', 'stars', '#f2d06b', '#d63a3a'], -0.35],
-    [185, 0.1, [44, 34, 44, '#d6a531', 'stripes', '#f5e0a0', '#1f6e43'], 0.2],
-    [55, 0.8, [58, 40, 50, '#3a5fb0', 'dots', '#e9eef3', '#f0f0f0'], 0.6],
-    [140, 0.8, [36, 48, 36, '#b3202a', 'stars', '#f6e7b0', '#e9eef3'], -0.15],
-    [220, 0.8, [40, 30, 40, '#6b3fa0', 'dots', '#f2d06b', '#f2d06b'], 0.35],
-    [268, 0.45, [30, 26, 30, '#c9ced6', 'stripes', '#eef1f5', '#b3202a'], -0.5],
+    [-38, 0.0, [58, 42, 50, '#b3202a', 'stripes', '#d94a4a', '#f2d06b'], 0.45],
+    [146, 0.0, [50, 62, 50, '#1f6e43', 'stars', '#f2d06b', '#d63a3a'], -0.35],
+    [178, 0.3, [44, 34, 44, '#d6a531', 'stripes', '#f5e0a0', '#1f6e43'], 0.2],
+    [-24, 0.58, [58, 40, 50, '#3a5fb0', 'dots', '#e9eef3', '#f0f0f0'], 0.6],
+    [60, 0.66, [36, 48, 36, '#b3202a', 'stars', '#f6e7b0', '#e9eef3'], -0.15],
+    [128, 0.64, [40, 30, 40, '#6b3fa0', 'dots', '#f2d06b', '#f2d06b'], 0.35],
+    [186, 0.7, [30, 26, 30, '#c9ced6', 'stripes', '#eef1f5', '#b3202a'], -0.5],
 ];
 
 /** Stands them there. s: how big a star pixel is on the page. */
@@ -361,12 +342,12 @@ export const standPresents = (stand: Stand, s: number, opened: boolean) => {
         const out = wide * 0.34;
         shadow.rotation.y = -turn;
         shadow.position.set(out * Math.cos(turn), 0, out * Math.sin(turn));
-        stand(whole, x, { depth, shadow: under * s * 1.38, zk: 120 });
+        stand(whole, x, { depth, shadow: under * s * 1.38, zk: 250 });
     };
     PRESENT_SET.forEach(([x, depth, present, turn], i) => {
         const { whole, shadow } = opened ? makeOpened(present, i * 1.7, LIDS[i]) : settle(makeTied(present), present);
         whole.scale.setScalar(1.8);
-        place(whole, shadow, 150 + (x - 150) * 1.38, depth, turn, present[0]);
+        place(whole, shadow, x, depth, turn, present[0]);
     });
     if (!opened) return;
     LITTER.forEach(([kind, x, depth, of, size, turn], i) => {

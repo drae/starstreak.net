@@ -32,7 +32,7 @@ export const canvasTex = (
 };
 
 // A prop that never moves, made of many small meshes, drawn as one mesh per material: far fewer draw calls (the
-// presents and the sapling were most of Christmas's 478). Only plain indexed geometry is merged; anything else stays.
+// presents and an earlier tree were most of Christmas's 478). Only plain indexed geometry is merged; anything else stays.
 export const bake = (grp: Object3D) => {
     grp.updateMatrixWorld(true);
     const inv = grp.matrixWorld.clone().invert(),

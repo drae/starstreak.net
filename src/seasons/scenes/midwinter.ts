@@ -7,7 +7,8 @@ import { drawFrost } from '../elements/frost.ts';
 import { SNOW } from '../elements/ground.ts';
 import { figuresAt, skyAt } from '../elements/sky.ts';
 import { fallSnow, lieSnow, relaySnow, startSnow } from '../elements/snow.ts';
-import { standDrift, standTree } from '../elements/snowprops.ts';
+import { standDrift } from '../elements/snowprops.ts';
+import { standTree } from '../elements/xmastree.ts';
 import { rand } from '../../lib/util.ts';
 import type { Scene } from '../types.ts';
 
@@ -34,7 +35,7 @@ export const midwinter: Scene = {
         { id: 'shooting', label: 'shooting stars', dur: 9 },
     ],
     when: '21st December',
-    alt: 'The star glowing softly at dusk on the shortest day, snow on its edges and drifted on the ground with a little tree and its one bauble, a little snow falling, frost feathering its glass, the low sun setting, the first stars coming out, and now and then an aurora rippling across the sky or a shooting star',
+    alt: 'The star glowing softly at dusk on the shortest day, snow on its edges and drifted on the ground with a Christmas tree with baubles, lights and a gold star, a little snow falling, frost feathering its glass, the low sun setting, the first stars coming out, and now and then an aurora rippling across the sky or a shooting star',
     // The shortest day, from mid-afternoon (Christmas the rest of the day).
     shows: (d) => d.getMonth() === 11 && d.getDate() === 21 && d.getHours() >= 14,
     // Late dusk on the shortest day (after the user's photo, darker): deep blue overhead, blue-violet, then dusky mauve and
@@ -56,7 +57,7 @@ export const midwinter: Scene = {
     // much), and the flakes small, dim and lavender.
     snowShade: '#bfc1d2',
     flakes: { size: 0.72, alpha: 0.6, tint: '#c6c8ec' },
-    // The tree and its bauble lit by the dusk: a violet-blue sky above, lavender snow below, the last warm sun from the
+    // The tree and its baubles lit by the dusk: a violet-blue sky above, lavender snow below, the last warm sun from the
     // left, and less of the bright studio reflections.
     // The light behind the star in its events, softer against the dusk.
     glowAtNight: 0.55,
@@ -74,6 +75,8 @@ export const midwinter: Scene = {
         prepareAurora();
     },
 
+    // (The tree stands in front of the star.)
+    propsOver: true,
     props(_, stand) {
         standDrift(stand);
         standTree(stand);
