@@ -47,6 +47,31 @@ const spread = (n: number, from: number, to: number, own: number) =>
 // The same tree in every scene, so it doesn't change between them.
 let shape: Conifer | undefined, halo: Texture | undefined;
 
+/** Bends whatever is made of these in the wind: not at all at its foot, and more and more towards the top. (In the shader: it is
+ * all baked into a few meshes.) Its boughs stir a little too. */
+const makeBend = () => {
+    // How far its top goes over, and how much its boughs stir (star pixels); and the time.
+    const uniforms = { uOver: { value: 0 }, uStir: { value: 0 }, uTime: { value: 0 } };
+    return {
+        uniforms,
+        bends<M extends Material>(m: M) {
+            m.onBeforeCompile = (sh) => {
+                Object.assign(sh.uniforms, uniforms);
+                sh.vertexShader =
+                    'uniform float uOver, uStir, uTime;\n' +
+                    sh.vertexShader.replace(
+                        '#include <begin_vertex>',
+                        `#include <begin_vertex>
+                        float up = max(position.y, 0.0) / ${TALL.toFixed(1)};
+                        transformed.x += uOver * up * up + uStir * up * sin(uTime * 7.0 - position.x * 0.03 + position.y * 0.04);
+                        transformed.y -= uOver * uOver * up * up * up * ${(2 / 3 / TALL).toFixed(6)};`,
+                    );
+            };
+            return m;
+        },
+    };
+};
+
 const makeStar = () => {
     const outline = new Shape();
     for (let i = 0; i < 10; i++) {
@@ -61,7 +86,11 @@ const makeStar = () => {
 };
 
 export const standTree = (stand: Stand) => {
-    shape ??= makeConifer(TALL, REACH, 1.75);
+    if (!shape) {
+        shape = makeConifer(TALL, REACH, 1.75);
+        // (Its dark middle slimmer than a far-off tree's, so it doesn't show between the boughs near the top.)
+        shape.wood.scale(0.75, 1, 0.75);
+    }
     halo ??= canvasTex(64, 64, (g) => {
         const soft = g.createRadialGradient(32, 32, 0, 32, 32, 32);
         soft.addColorStop(0, 'rgba(255,255,255,0.6)');
@@ -115,10 +144,13 @@ export const standTree = (stand: Stand) => {
             put(new PlaneGeometry(38, 38), halo, [x, y, z + 5]);
         }
     }
-    const trimmed = bake(trim);
+    const trimmed = bake(trim),
+        { uniforms, bends } = makeBend();
     // (After the boughs, whose soft edges would otherwise cut into them.)
     trimmed.traverse((o) => {
-        if (o instanceof Mesh) o.renderOrder = bulbs.some((b) => b.halo === o.material) ? 2 : 1;
+        if (!(o instanceof Mesh)) return;
+        bends(o.material as Material);
+        o.renderOrder = bulbs.some((b) => b.halo === o.material) ? 2 : 1;
     });
 
     const star = makeStar(),
@@ -129,9 +161,10 @@ export const standTree = (stand: Stand) => {
     star.renderOrder = 1;
     aura.position.set(0, TALL + 16, 0);
     aura.renderOrder = 0;
-    const boughs = conifer(shape, coniferStuff('#4c9a5c', 0.08));
-    // (Its dark middle slimmer than a far-off tree's, so it doesn't show between the boughs near the top.)
-    boughs.children[0].scale.set(0.75, 1, 0.75);
+    const stuff = coniferStuff('#4c9a5c', 0.08),
+        boughs = conifer(shape, stuff);
+    bends(stuff.wood);
+    bends(stuff.needles);
     tree.add(boughs, trimmed, aura, star);
     tree.position.y = RAISED;
 
@@ -154,11 +187,19 @@ export const standTree = (stand: Stand) => {
             shade(world, heap.material.color.setHex(0xe3eaf5), 0.4);
             shade(world, snow.color.setHex(0xf4f7fc), 0.35);
             shadow.material.color.setScalar(1 - 0.75 * night);
-            // It stirs in the breeze, and leans and shivers in a blizzard (the wind is from the left).
+            // It stirs in the breeze, and bends and shivers in a blizzard (the wind is from the left).
             const bz = world.on('blizzard');
-            tree.rotation.z =
-                0.006 * breeze(t, X(TREE_AT.x)) * Math.sin(t * 0.9) -
-                bz * (0.06 + 0.025 * Math.sin(t * 1.9) * Math.sin(t * 0.7 + 1) + 0.006 * Math.sin(t * 13));
+            const over =
+                2 * breeze(t, X(TREE_AT.x)) * Math.sin(t * 0.9) +
+                bz * (38 + 16 * Math.sin(t * 1.9) * Math.sin(t * 0.7 + 1) + 2.5 * Math.sin(t * 13));
+            uniforms.uOver.value = over;
+            uniforms.uStir.value = 2.2 * bz;
+            uniforms.uTime.value = t;
+            // (The star rides on its tip, turned the way that points.)
+            const up = (TALL + 16) / TALL;
+            star.position.x = aura.position.x = over * up * up;
+            star.position.y = aura.position.y = TALL + 16 - (over * over * up ** 3 * 2) / 3 / TALL;
+            star.rotation.z = 0.05 - Math.atan((2 * over * up) / TALL);
             // The lights twinkle, slowly, a colour at a time.
             bulbs.forEach(({ lit, halo }, i) => {
                 const b = 0.72 + 0.28 * Math.sin(t * 1.3 + i * 1.9);
